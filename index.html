@@ -1,9 +1,12 @@
+```html
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>DUNE CIRCUIT // Battle Royale</title>
+<title>صحراء البقاء 3D // Battle Royale</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&display=swap" rel="stylesheet">
 <style>
   * {
     box-sizing: border-box;
@@ -11,1902 +14,1467 @@
     padding: 0;
     user-select: none;
     -webkit-user-select: none;
+    touch-action: none;
   }
-  body, html {
+  html, body {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background-color: #08070d;
-    font-family: 'Courier New', Courier, monospace;
-    color: #f1f1f5;
+    background: #1a1410;
+    font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    color: #fff;
   }
-  #game-container {
-    position: relative;
-    width: 100vw;
-    height: 100vh;
-    overflow: hidden;
-  }
-  canvas {
+  #game-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     display: block;
-    width: 100%;
-    height: 100%;
+    z-index: 1;
   }
 
-  /* HUD OVERLAYS */
-  .hud-layer {
-    position: absolute;
+  /* طبقة الواجهة العلوية */
+  #hud {
+    position: fixed;
+    inset: 0;
     pointer-events: none;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    z-index: 10;
+    display: none;
   }
 
-  /* Top Bar */
-  .top-stats {
+  /* مؤشر التصويب في المنتصف */
+  #crosshair {
     position: absolute;
-    top: 16px;
+    top: 50%;
+    left: 50%;
+    width: 22px;
+    height: 22px;
+    transform: translate(-50%, -50%);
+    transition: transform 0.1s ease, opacity 0.15s ease;
+  }
+  #crosshair::before, #crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 0 4px rgba(0,0,0,0.8);
+  }
+  #crosshair::before {
+    top: 50%; left: 0; width: 100%; height: 2px; transform: translateY(-50%);
+  }
+  #crosshair::after {
+    left: 50%; top: 0; height: 100%; width: 2px; transform: translateX(-50%);
+  }
+  #crosshair.ads {
+    transform: translate(-50%, -50%) scale(0.65);
+  }
+  #hit-marker {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translate(-50%, -50%) rotate(45deg);
+    opacity: 0;
+    transition: opacity 0.08s ease;
+  }
+  #hit-marker::before, #hit-marker::after {
+    content: '';
+    position: absolute;
+    background: #ff3b30;
+  }
+  #hit-marker::before {
+    top: 50%; left: 0; width: 100%; height: 3px; transform: translateY(-50%);
+  }
+  #hit-marker::after {
+    left: 50%; top: 0; height: 100%; width: 3px; transform: translateX(-50%);
+  }
+
+  /* الشريط العلوي للإحصائيات */
+  .top-bar {
+    position: absolute;
+    top: 10px;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
-    gap: 20px;
-    background: rgba(14, 11, 22, 0.8);
-    padding: 8px 24px;
-    border-radius: 4px;
-    border: 1px solid #ffaa0044;
-    box-shadow: 0 0 15px rgba(255, 170, 0, 0.15);
-    font-weight: bold;
-    letter-spacing: 1px;
-    font-size: 15px;
+    gap: 10px;
+    background: rgba(18, 14, 12, 0.72);
+    border: 1px solid rgba(255, 196, 77, 0.35);
+    backdrop-filter: blur(6px);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
   }
-  .stat-badge {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .top-bar .val {
+    color: #ffc44d;
+    margin-right: 4px;
   }
-  .stat-badge span.val {
-    color: #ffaa00;
+  .top-bar .zone-val {
+    color: #38bdf8;
+  }
+  .top-bar .zone-val.danger {
+    color: #ff4d4d;
+    animation: pulse 0.8s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
   }
 
-  /* Kill Feed */
+  /* سجل القتل */
   #kill-feed {
     position: absolute;
-    top: 20px;
-    right: 20px;
+    top: 52px;
+    right: 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    align-items: flex-end;
+    gap: 5px;
+    max-width: 240px;
   }
-  .feed-item {
-    background: rgba(10, 8, 16, 0.75);
-    border-right: 3px solid #ff3366;
-    padding: 4px 10px;
-    font-size: 12px;
-    letter-spacing: 0.5px;
-    animation: fadeFeed 4s forwards;
+  .feed-msg {
+    background: rgba(15, 12, 10, 0.75);
+    border-right: 3px solid #ff5722;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: #f8fafc;
+    animation: fadeOut 3.5s forwards;
   }
-  @keyframes fadeFeed {
-    0% { opacity: 0; transform: translateX(15px); }
+  @keyframes fadeOut {
+    0% { opacity: 0; transform: translateX(12px); }
     10% { opacity: 1; transform: translateX(0); }
     80% { opacity: 1; }
-    100% { opacity: 0; transform: translateY(-5px); }
+    100% { opacity: 0; }
   }
 
-  /* Bottom Left Vitals */
-  .vitals-box {
+  /* شريط الصحة والدرع */
+  .vitals {
     position: absolute;
-    bottom: 24px;
-    left: 24px;
-    width: 260px;
-    background: rgba(12, 10, 20, 0.85);
-    border: 1px solid #ffaa0033;
-    padding: 14px;
-    border-radius: 4px;
+    top: 52px;
+    left: 12px;
+    width: 170px;
+    background: rgba(18, 14, 12, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 8px 10px;
+    backdrop-filter: blur(4px);
   }
-  .bar-wrap {
-    margin-bottom: 8px;
+  .bar-row {
+    margin-bottom: 6px;
   }
-  .bar-label {
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-lbl {
     display: flex;
     justify-content: space-between;
     font-size: 11px;
-    margin-bottom: 4px;
-    color: #aaa;
-    letter-spacing: 1px;
+    color: #e2e8f0;
+    margin-bottom: 2px;
   }
-  .bar-track {
+  .track {
     width: 100%;
-    height: 10px;
-    background: #1e1b29;
-    border-radius: 2px;
+    height: 8px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 99px;
     overflow: hidden;
   }
-  .bar-fill-hp {
+  .fill-hp {
     height: 100%;
     width: 100%;
-    background: #00ffaa;
-    transition: width 0.15s ease-out;
-    box-shadow: 0 0 8px #00ffaa66;
+    background: linear-gradient(90deg, #22c55e, #4ade80);
+    transition: width 0.12s ease;
   }
-  .bar-fill-shield {
+  .fill-armor {
     height: 100%;
     width: 100%;
-    background: #00bbff;
-    transition: width 0.15s ease-out;
-    box-shadow: 0 0 8px #00bbff66;
-  }
-  .bar-fill-overdrive {
-    height: 100%;
-    width: 0%;
-    background: #ff0055;
-    transition: width 0.1s ease-out;
-    box-shadow: 0 0 8px #ff005566;
+    background: linear-gradient(90deg, #0284c7, #38bdf8);
+    transition: width 0.12s ease;
   }
 
-  /* Bottom Right Equipment */
-  .equip-box {
+  /* معلومات السلاح والذخيرة */
+  .weapon-box {
     position: absolute;
-    bottom: 24px;
-    right: 24px;
-    width: 220px;
-    background: rgba(12, 10, 20, 0.85);
-    border: 1px solid #ffaa0033;
-    padding: 14px;
-    border-radius: 4px;
-    text-align: right;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(18, 14, 12, 0.78);
+    border: 1px solid rgba(255, 196, 77, 0.4);
+    border-radius: 12px;
+    padding: 6px 16px;
+    text-align: center;
+    min-width: 160px;
   }
   .weapon-name {
-    color: #ffaa00;
-    font-weight: bold;
-    font-size: 14px;
-    letter-spacing: 1px;
-  }
-  .ammo-counter {
-    font-size: 28px;
-    font-weight: bold;
-    color: #fff;
-    margin: 4px 0;
-  }
-  .gadget-status {
     font-size: 12px;
-    color: #00bbff;
+    color: #ffc44d;
+    font-weight: 700;
+  }
+  .weapon-ammo {
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1.1;
   }
 
-  /* Interaction Prompt */
-  #interact-prompt {
+  /* رسالة النهب القريب */
+  #loot-prompt {
     position: absolute;
-    top: 60%;
+    top: 62%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: rgba(15, 12, 24, 0.9);
-    border: 1px solid #00ffcc;
-    color: #00ffcc;
+    background: rgba(14, 165, 233, 0.9);
+    color: #fff;
     padding: 6px 14px;
+    border-radius: 99px;
     font-size: 13px;
-    border-radius: 3px;
+    font-weight: 700;
     display: none;
-    letter-spacing: 1px;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
   }
 
-  /* Modal Windows (Lobby, End game, Settings) */
-  .modal-overlay {
+  /* وميض ضرر العاصفة */
+  #damage-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle, transparent 50%, rgba(220, 38, 38, 0.55) 100%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    z-index: 8;
+  }
+
+  /* تحكم الهاتف واللمس */
+  #touch-controls {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    display: none;
+  }
+  #joystick-zone {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(8, 6, 12, 0.85);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 100;
+    bottom: 24px;
+    left: 24px;
+    width: 128px;
+    height: 128px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 196, 77, 0.45);
     pointer-events: auto;
   }
-  .panel {
-    background: #13101c;
-    border: 2px solid #ffaa00;
-    padding: 32px;
-    width: 90%;
-    max-width: 480px;
-    box-shadow: 0 0 30px rgba(255, 170, 0, 0.25);
-    text-align: center;
-    border-radius: 4px;
+  #joystick-knob {
+    position: absolute;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    top: 38px;
+    left: 38px;
+    background: radial-gradient(circle at 30% 30%, #ffe08a, #d97706);
+    box-shadow: 0 0 12px rgba(255, 196, 77, 0.7);
   }
-  .panel h1 {
-    color: #ffaa00;
-    font-size: 28px;
-    letter-spacing: 3px;
-    margin-bottom: 12px;
-    text-transform: uppercase;
+  #look-zone {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 55%;
+    height: 100%;
+    pointer-events: auto;
   }
-  .panel p {
-    font-size: 13px;
-    color: #aaa;
-    line-height: 1.6;
-    margin-bottom: 24px;
-  }
-  .btn {
-    background: #ffaa00;
-    color: #0c0a14;
-    border: none;
-    padding: 12px 28px;
-    font-size: 15px;
+  .touch-btn {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.55);
+    background: rgba(20, 16, 14, 0.72);
+    color: #fff;
     font-family: inherit;
-    font-weight: bold;
-    cursor: pointer;
-    letter-spacing: 2px;
-    transition: 0.2s;
-    text-transform: uppercase;
-    border-radius: 2px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    z-index: 25;
   }
-  .btn:hover {
-    background: #ffcc44;
-    box-shadow: 0 0 12px #ffaa00;
-    transform: translateY(-1px);
+  .touch-btn:active {
+    transform: scale(0.92);
+    background: rgba(255, 196, 77, 0.85);
+    color: #111;
+  }
+  #btn-fire {
+    bottom: 34px;
+    right: 26px;
+    width: 78px;
+    height: 78px;
+    border-color: #ff4d4d;
+    background: rgba(220, 38, 38, 0.55);
+    font-size: 14px;
+  }
+  #btn-ads {
+    bottom: 124px;
+    right: 28px;
+    width: 56px;
+    height: 56px;
+    border-color: #38bdf8;
+    font-size: 12px;
+  }
+  #btn-jump {
+    bottom: 38px;
+    right: 118px;
+    width: 56px;
+    height: 56px;
+    font-size: 12px;
+  }
+  #btn-reload {
+    bottom: 108px;
+    right: 104px;
+    width: 54px;
+    height: 54px;
+    border-color: #fbbf24;
+    font-size: 11px;
+  }
+  #btn-loot {
+    bottom: 174px;
+    right: 92px;
+    width: 54px;
+    height: 54px;
+    border-color: #22c55e;
+    background: rgba(22, 163, 74, 0.65);
+    font-size: 12px;
+    display: none;
+  }
+
+  /* الشاشات المنبثقة (البداية والنهاية) */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 11, 8, 0.45);
+    backdrop-filter: blur(4px);
+    padding: 16px;
+  }
+  .card {
+    background: rgba(20, 16, 13, 0.9);
+    border: 2px solid #f59e0b;
+    border-radius: 16px;
+    padding: 28px 24px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+  }
+  .card h1 {
+    font-size: 28px;
+    font-weight: 900;
+    color: #fbbf24;
+    margin-bottom: 8px;
+    letter-spacing: 0.5px;
+  }
+  .card p {
+    font-size: 14px;
+    color: #cbd5e1;
+    line-height: 1.6;
+    margin-bottom: 20px;
   }
   .stats-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin: 20px 0;
-    text-align: left;
-    background: #1a1626;
-    padding: 14px;
-    border: 1px solid #ffffff11;
+    gap: 10px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 20px;
+    font-size: 13px;
   }
-  .stats-grid div span {
-    color: #ffaa00;
-    font-weight: bold;
-  }
-
-  /* Minimap overlay */
-  #minimap-canvas {
-    position: absolute;
-    top: 20px;
-    left: 20px;
-    border: 1px solid #ffaa0055;
-    background: rgba(10, 8, 16, 0.85);
-    border-radius: 4px;
+  .stats-grid b {
     display: block;
+    font-size: 18px;
+    color: #fbbf24;
   }
-
-  /* Mobile Virtual Controls */
-  .mobile-ctrl {
-    position: absolute;
-    pointer-events: auto;
-    z-index: 50;
-    display: none;
+  .primary-btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #fff;
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+    transition: transform 0.15s ease;
   }
-  .touch-stick {
-    width: 120px;
-    height: 120px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 2px dashed rgba(255, 170, 0, 0.4);
-    border-radius: 50%;
-    position: absolute;
+  .primary-btn:active {
+    transform: scale(0.97);
   }
-  .stick-knob {
-    width: 44px;
-    height: 44px;
-    background: #ffaa00;
-    border-radius: 50%;
-    position: absolute;
-    top: 38px;
-    left: 38px;
-    box-shadow: 0 0 10px #ffaa0088;
+  .controls-hint {
+    margin-top: 14px;
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1.5;
   }
-  .action-btn {
-    width: 58px;
-    height: 58px;
-    border-radius: 50%;
-    background: rgba(18, 15, 28, 0.9);
-    border: 2px solid #ffaa00;
-    color: #ffaa00;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-weight: bold;
-    font-size: 12px;
-    position: absolute;
-  }
-  .action-btn:active {
-    background: #ffaa00;
-    color: #120f1c;
+  @media (min-width: 901px) {
+    .weapon-box { bottom: 20px; left: 24px; transform: none; }
   }
 </style>
 </head>
 <body>
 
-<div id="game-container">
-  <canvas id="gameCanvas"></canvas>
-  <canvas id="minimap-canvas" width="140" height="140"></canvas>
+<canvas id="game-canvas"></canvas>
+<div id="damage-flash"></div>
 
-  <div class="hud-layer">
-    <div class="top-stats">
-      <div class="stat-badge">ALIVE: <span class="val" id="hud-alive">21</span></div>
-      <div class="stat-badge">KILLS: <span class="val" id="hud-kills">0</span></div>
-      <div class="stat-badge">ZONE: <span class="val" id="hud-zone">SAFE</span></div>
-    </div>
+<!-- واجهة اللعب -->
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="hit-marker"></div>
 
-    <div id="kill-feed"></div>
-
-    <div class="vitals-box">
-      <div class="bar-wrap">
-        <div class="bar-label"><span>HEALTH</span><span id="hp-text">100/100</span></div>
-        <div class="bar-track"><div id="hp-bar" class="bar-fill-hp"></div></div>
-      </div>
-      <div class="bar-wrap">
-        <div class="bar-label"><span>SHIELD</span><span id="shield-text">50/50</span></div>
-        <div class="bar-track"><div id="shield-bar" class="bar-fill-shield"></div></div>
-      </div>
-      <div class="bar-wrap" style="margin-bottom:0;">
-        <div class="bar-label"><span>OVERDRIVE (MOVE TO HEAT)</span><span id="heat-text">0%</span></div>
-        <div class="bar-track"><div id="heat-bar" class="bar-fill-overdrive"></div></div>
-      </div>
-    </div>
-
-    <div class="equip-box">
-      <div class="weapon-name" id="hud-weapon">PLASMA CARBINE</div>
-      <div class="ammo-counter" id="hud-ammo">30 / 30</div>
-      <div class="gadget-status" id="hud-gadget">GADGET [R-CLICK]: READY</div>
-    </div>
-
-    <div id="interact-prompt">[E] LOOT CRATE</div>
+  <div class="top-bar">
+    <div>الأحياء: <span class="val" id="hud-alive">13</span></div>
+    <div>القتلى: <span class="val" id="hud-kills">0</span></div>
+    <div>المنطقة: <span class="zone-val" id="hud-zone">آمن 25s</span></div>
   </div>
 
-  <!-- Mobile Controls -->
-  <div id="mobile-controls" class="mobile-ctrl">
-    <div id="stick-move" class="touch-stick" style="bottom: 30px; left: 30px;">
-      <div id="knob-move" class="stick-knob"></div>
+  <div class="vitals">
+    <div class="bar-row">
+      <div class="bar-lbl"><span>الصحة</span><span id="hp-txt">100</span></div>
+      <div class="track"><div class="fill-hp" id="hp-bar"></div></div>
     </div>
-    <div id="btn-fire" class="action-btn" style="bottom: 40px; right: 30px; width: 70px; height: 70px; border-color:#ff3366; color:#ff3366;">FIRE</div>
-    <div id="btn-dash" class="action-btn" style="bottom: 125px; right: 40px;">DASH</div>
-    <div id="btn-reload" class="action-btn" style="bottom: 40px; right: 115px;">RLD</div>
-    <div id="btn-loot" class="action-btn" style="bottom: 125px; right: 115px; border-color:#00ffcc; color:#00ffcc;">GET</div>
-  </div>
-
-  <!-- Lobby Screen -->
-  <div id="modal-lobby" class="modal-overlay">
-    <div class="panel">
-      <h1>DUNE CIRCUIT</h1>
-      <p>Tactical Top-Down Battle Royale.<br>Sprint & slide to charge <b>OVERDRIVE</b>. Never stand still.<br>Eliminate all rivals and conquer the storm ring.</p>
-      <div class="stats-grid">
-        <div>WINS: <span id="stat-wins">0</span></div>
-        <div>BEST RANK: <span id="stat-rank">--</span></div>
-        <div>TOTAL KILLS: <span id="stat-totalkills">0</span></div>
-        <div>BOT COUNT: <span>20</span></div>
-      </div>
-      <button id="btn-deploy" class="btn">DROP IN</button>
+    <div class="bar-row">
+      <div class="bar-lbl"><span>الدرع</span><span id="armor-txt">50</span></div>
+      <div class="track"><div class="fill-armor" id="armor-bar"></div></div>
     </div>
   </div>
 
-  <!-- Match End Screen -->
-  <div id="modal-gameover" class="modal-overlay" style="display:none;">
-    <div class="panel">
-      <h1 id="end-title">ELIMINATED</h1>
-      <p id="end-desc">You fought fiercely in the dust storm.</p>
-      <div class="stats-grid">
-        <div>FINAL PLACEMENT: <span id="end-rank">#0</span></div>
-        <div>MATCH KILLS: <span id="end-kills">0</span></div>
-        <div>DAMAGE DEALT: <span id="end-damage">0</span></div>
-        <div>TIME SURVIVED: <span id="end-time">00:00</span></div>
-      </div>
-      <button id="btn-restart" class="btn">DEPLOY AGAIN</button>
+  <div id="kill-feed"></div>
+  <div id="loot-prompt">اضغط نهب لأخذ الصندوق</div>
+
+  <div class="weapon-box">
+    <div class="weapon-name" id="weapon-name">بندقية هجومية M4</div>
+    <div class="weapon-ammo" id="weapon-ammo">30 / 30</div>
+  </div>
+</div>
+
+<!-- أزرار التحكم باللمس للهاتف -->
+<div id="touch-controls">
+  <div id="look-zone"></div>
+  <div id="joystick-zone"><div id="joystick-knob"></div></div>
+  <button id="btn-fire" class="touch-btn">إطلاق</button>
+  <button id="btn-ads" class="touch-btn">تصويب</button>
+  <button id="btn-jump" class="touch-btn">قفز</button>
+  <button id="btn-reload" class="touch-btn">تلقيم</button>
+  <button id="btn-loot" class="touch-btn">نهب</button>
+</div>
+
+<!-- شاشة البداية -->
+<div id="start-screen" class="overlay">
+  <div class="card">
+    <h1>صحراء البقاء 3D</h1>
+    <p>معركة باتل رويال ثلاثية الأبعاد ضد 12 منافساً في أطلال الصحراء. انهُب الأسلحة، احمِ نفسك بالمباني، وابقَ داخل الدائرة الآمنة!</p>
+    <button id="btn-start" class="primary-btn">ابدأ المعركة</button>
+    <div class="controls-hint">
+      الهاتف: عصا الحركة يساراً + السحب يميناً لتدوير الكاميرا + أزرار الإطلاق والتصويب.<br>
+      الكمبيوتر: WASD للحركة | الماوس للتصويب والإطلاق | Space للقفز | R تلقيم | E نهب.
     </div>
   </div>
 </div>
 
+<!-- شاشة النهاية -->
+<div id="end-screen" class="overlay" style="display:none;">
+  <div class="card">
+    <h1 id="end-title">تم إقصاؤك</h1>
+    <p id="end-subtitle">حاول مرة أخرى للوصول إلى المركز الأول!</p>
+    <div class="stats-grid">
+      <div>الترتيب<b id="end-rank">#13</b></div>
+      <div>عدد القتلى<b id="end-kills">0</b></div>
+      <div>الضرر<b id="end-damage">0</b></div>
+      <div>وقت البقاء<b id="end-time">00:00</b></div>
+    </div>
+    <button id="btn-restart" class="primary-btn">إعادة اللعب</button>
+  </div>
+</div>
+
 <script>
-/**
- * DUNE CIRCUIT - Battle Royale Engine
- * Single-file procedural Canvas 2D isometric/top-down shooter.
- */
+(() => {
+  'use strict';
 
-// ================= TUNING & CONSTANTS =================
-const CONFIG = {
-  MAP_SIZE: 3200,
-  BOT_COUNT: 20,
-  GRID_SIZE: 80,
-  TICK_RATE: 60,
-  ZONE_STAGES: [
-    { delay: 15, shrinkTime: 35, radius: 1100, dps: 2.0 },
-    { delay: 18, shrinkTime: 30, radius: 650,  dps: 5.0 },
-    { delay: 15, shrinkTime: 25, radius: 250,  dps: 12.0 },
-    { delay: 10, shrinkTime: 20, radius: 0,    dps: 22.0 }
-  ]
-};
+  // ================= إعدادات اللعبة =================
+  const CFG = {
+    ARENA_SIZE: 180,
+    BOT_COUNT: 12,
+    GRAVITY: 26,
+    PLAYER_SPEED: 11,
+    SPRINT_SPEED: 15.5,
+    JUMP_FORCE: 10.5,
+    START_ZONE_R: 92,
+    MIN_ZONE_R: 12,
+    ZONE_WAIT_TIME: 20,
+    ZONE_SHRINK_TIME: 45,
+    ZONE_DPS: 5
+  };
 
-// ================= SOUND SYNTHESIZER (Web Audio API) =================
-class SoundFX {
-  constructor() {
-    this.ctx = null;
-    this.enabled = true;
-  }
-  init() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx();
+  // ================= تعريف الأسلحة =================
+  const WEAPONS = {
+    ar: {
+      id: 'ar',
+      name: 'بندقية هجومية M4',
+      damage: 22,
+      fireRate: 0.13,
+      mag: 30,
+      reloadTime: 1.5,
+      spread: 0.02,
+      range: 140,
+      pellets: 1,
+      color: 0xffc44d
+    },
+    shotgun: {
+      id: 'shotgun',
+      name: 'شوزن تكتيكي S12',
+      damage: 14,
+      fireRate: 0.72,
+      mag: 8,
+      reloadTime: 1.9,
+      spread: 0.085,
+      range: 42,
+      pellets: 6,
+      color: 0xff6b35
+    },
+    sniper: {
+      id: 'sniper',
+      name: 'قناصة AWM',
+      damage: 78,
+      fireRate: 1.15,
+      mag: 5,
+      reloadTime: 2.2,
+      spread: 0.002,
+      range: 200,
+      pellets: 1,
+      color: 0xff2e63
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+  };
+
+  // ================= المؤثرات الصوتية (Web Audio API) =================
+  const AudioFX = {
+    ctx: null,
+    init() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    gunshot(type = 'ar') {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type === 'sniper' ? 'sawtooth' : 'triangle';
+      const fStart = type === 'shotgun' ? 140 : type === 'sniper' ? 280 : 210;
+      const dur = type === 'sniper' ? 0.24 : type === 'shotgun' ? 0.18 : 0.09;
+      osc.frequency.setValueAtTime(fStart, t);
+      osc.frequency.exponentialRampToValueAtTime(35, t + dur);
+      gain.gain.setValueAtTime(type === 'ar' ? 0.18 : 0.26, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur);
+    },
+    hit() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(920, t);
+      osc.frequency.exponentialRampToValueAtTime(380, t + 0.06);
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.07);
+    },
+    reload() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(300, t);
+      osc.frequency.setValueAtTime(480, t + 0.08);
+      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.17);
+    },
+    loot() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.setValueAtTime(780, t + 0.08);
+      gain.gain.setValueAtTime(0.15, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.21);
     }
+  };
+
+  // ================= إعداد المشهد ثلاثي الأبعاد =================
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = false; // تحسين الأداء للهاتف
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xcaa072);
+  scene.fog = new THREE.FogExp2(0xcaa072, 0.0072);
+
+  const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 320);
+
+  // إضاءة صحراوية دافئة
+  const hemiLight = new THREE.HemisphereLight(0xfff4d6, 0x8d5e3a, 0.95);
+  scene.add(hemiLight);
+  const dirLight = new THREE.DirectionalLight(0xfff1cc, 0.85);
+  dirLight.position.set(60, 110, 45);
+  scene.add(dirLight);
+
+  // أرضية الصحراء
+  const groundGeo = new THREE.PlaneGeometry(CFG.ARENA_SIZE * 2, CFG.ARENA_SIZE * 2, 1, 1);
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0xc2935e });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // شبكة خفيفة على الأرض لإحساس الحركة والسرعة
+  const gridHelper = new THREE.GridHelper(CFG.ARENA_SIZE, 24, 0x9b6e3e, 0xb0804b);
+  gridHelper.position.y = 0.02;
+  scene.add(gridHelper);
+
+  // أسطوانة العاصفة (المنطقة الآمنة)
+  const zoneGeo = new THREE.CylinderGeometry(1, 1, 45, 48, 1, true);
+  const zoneMat = new THREE.MeshBasicMaterial({
+    color: 0x0ea5e9,
+    transparent: true,
+    opacity: 0.26,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const zoneMesh = new THREE.Mesh(zoneGeo, zoneMat);
+  zoneMesh.position.y = 22.5;
+  scene.add(zoneMesh);
+
+  // ================= حاويات الكائنات =================
+  const obstacles = []; // { x, z, w, d, h, mesh }
+  const lootCrates = []; // { x, z, type, mesh }
+  const tracers = []; // { mesh, life }
+  const bots = [];
+
+  // إنشاء مجسم جندي ثلاثي الأبعاد
+  function createSoldierMesh(bodyColor, visorColor) {
+    const g = new THREE.Group();
+
+    const bodyMat = new THREE.MeshLambertMaterial({ color: bodyColor });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x22262c });
+    const visorMat = new THREE.MeshBasicMaterial({ color: visorColor });
+
+    // الجذع
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.05, 0.5), bodyMat);
+    torso.position.y = 1.45;
+    g.add(torso);
+
+    // السترة/الدرع
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.72, 0.58), darkMat);
+    vest.position.y = 1.5;
+    g.add(vest);
+
+    // الرأس والخوذة
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), bodyMat);
+    head.position.y = 2.28;
+    g.add(head);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.12), visorMat);
+    visor.position.set(0, 2.3, -0.26);
+    g.add(visor);
+
+    // الأرجل
+    const legGeo = new THREE.BoxGeometry(0.32, 0.9, 0.34);
+    const leftLeg = new THREE.Mesh(legGeo, darkMat);
+    leftLeg.position.set(-0.22, 0.48, 0);
+    const rightLeg = new THREE.Mesh(legGeo, darkMat);
+    rightLeg.position.set(0.22, 0.48, 0);
+    g.add(leftLeg, rightLeg);
+
+    // الذراعان
+    const armGeo = new THREE.BoxGeometry(0.26, 0.78, 0.28);
+    const leftArm = new THREE.Mesh(armGeo, bodyMat);
+    leftArm.position.set(-0.56, 1.48, -0.1);
+    leftArm.rotation.x = 0.6;
+    const rightArm = new THREE.Mesh(armGeo, bodyMat);
+    rightArm.position.set(0.56, 1.48, -0.18);
+    rightArm.rotation.x = 0.9;
+    g.add(leftArm, rightArm);
+
+    // السلاح
+    const gunGroup = new THREE.Group();
+    const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 1.15), darkMat);
+    gunGroup.add(gunBody);
+    const muzzle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffd166 })
+    );
+    muzzle.position.z = -0.68;
+    muzzle.visible = false;
+    gunGroup.add(muzzle);
+    gunGroup.position.set(0.45, 1.5, -0.62);
+    g.add(gunGroup);
+
+    g.userData = { leftLeg, rightLeg, gunGroup, muzzle, muzzleTimer: 0 };
+    return g;
   }
-  playShot(pitch = 1.0, isSniper = false) {
-    if (!this.ctx || !this.enabled) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = isSniper ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(320 * pitch, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + (isSniper ? 0.22 : 0.12));
 
-    gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + (isSniper ? 0.24 : 0.14));
+  // بناء الخريطة الصحراوية
+  function buildWorld() {
+    // إزالة القديم
+    obstacles.forEach(o => scene.remove(o.mesh));
+    obstacles.length = 0;
+    lootCrates.forEach(c => scene.remove(c.mesh));
+    lootCrates.length = 0;
 
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + (isSniper ? 0.25 : 0.15));
-  }
-  playHit() {
-    if (!this.ctx || !this.enabled) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(140, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(30, this.ctx.currentTime + 0.08);
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xa47551 });
+    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x7a6552 });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x5c4738 });
 
-    gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.08);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.09);
-  }
-  playShieldHit() {
-    if (!this.ctx || !this.enabled) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(600, this.ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.07);
-
-    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.07);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.08);
-  }
-  playDash() {
-    if (!this.ctx || !this.enabled) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(180, this.ctx.currentTime);
-    osc.frequency.linearRampToValueAtTime(440, this.ctx.currentTime + 0.15);
-
-    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.16);
-  }
-  playLoot() {
-    if (!this.ctx || !this.enabled) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(420, this.ctx.currentTime);
-    osc.frequency.setValueAtTime(640, this.ctx.currentTime + 0.08);
-
-    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.21);
-  }
-  playZoneWarning() {
-    if (!this.ctx || !this.enabled) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(90, this.ctx.currentTime);
-    osc.frequency.setValueAtTime(75, this.ctx.currentTime + 0.18);
-
-    gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 0.35);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start();
-    osc.stop(this.ctx.currentTime + 0.36);
-  }
-}
-const sfx = new SoundFX();
-
-// ================= WEAPONS DEFINITIONS =================
-const WEAPONS = {
-  carbine: {
-    id: 'carbine',
-    name: 'PLASMA CARBINE',
-    damage: 18,
-    fireRate: 0.12,
-    magSize: 30,
-    reloadTime: 1.4,
-    spread: 0.06,
-    speed: 1350,
-    bulletRange: 850,
-    color: '#00ffcc',
-    bulletSize: 3
-  },
-  shotgun: {
-    id: 'shotgun',
-    name: 'PULSE SCATTER',
-    damage: 13,
-    pellets: 6,
-    fireRate: 0.65,
-    magSize: 8,
-    reloadTime: 1.8,
-    spread: 0.28,
-    speed: 1100,
-    bulletRange: 450,
-    color: '#ffaa00',
-    bulletSize: 3.5
-  },
-  railgun: {
-    id: 'railgun',
-    name: 'VIPER BEAM-RIFLE',
-    damage: 65,
-    fireRate: 1.1,
-    magSize: 5,
-    reloadTime: 2.2,
-    spread: 0.01,
-    speed: 2400,
-    bulletRange: 1300,
-    color: '#ff2277',
-    bulletSize: 4.5
-  }
-};
-
-// ================= LOCAL STORAGE STATS =================
-const StatsManager = {
-  load() {
-    return {
-      wins: parseInt(localStorage.getItem('dc_wins') || '0', 10),
-      bestRank: parseInt(localStorage.getItem('dc_best_rank') || '99', 10),
-      totalKills: parseInt(localStorage.getItem('dc_kills') || '0', 10)
+    // مبانٍ وحواجز
+    const addBlock = (x, z, w, d, h, mat) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, h / 2, z);
+      scene.add(mesh);
+      obstacles.push({ x, z, w, d, h, mesh });
     };
-  },
-  recordGame(rank, kills) {
-    const cur = this.load();
-    if (rank === 1) cur.wins += 1;
-    if (rank < cur.bestRank) cur.bestRank = rank;
-    cur.totalKills += kills;
-    localStorage.setItem('dc_wins', cur.wins);
-    localStorage.setItem('dc_best_rank', cur.bestRank);
-    localStorage.setItem('dc_kills', cur.totalKills);
-    this.updateLobbyUI();
-  },
-  updateLobbyUI() {
-    const s = this.load();
-    document.getElementById('stat-wins').innerText = s.wins;
-    document.getElementById('stat-rank').innerText = s.bestRank === 99 ? '--' : '#' + s.bestRank;
-    document.getElementById('stat-totalkills').innerText = s.totalKills;
-  }
-};
 
-// ================= MATHEMATICAL & GEOMETRY HELPERS =================
-function distSq(x1, y1, x2, y2) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  return dx * dx + dy * dy;
-}
-function dist(x1, y1, x2, y2) {
-  return Math.sqrt(distSq(x1, y1, x2, y2));
-}
-function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
-}
-function lineIntersectsRect(p1, p2, rect) {
-  let minX = rect.x, maxX = rect.x + rect.w;
-  let minY = rect.y, maxY = rect.y + rect.h;
-  let dx = p2.x - p1.x, dy = p2.y - p1.y;
+    // جدران حدود الساحة
+    const half = CFG.ARENA_SIZE / 2;
+    addBlock(0, -half, CFG.ARENA_SIZE, 2, 7, darkMat);
+    addBlock(0, half, CFG.ARENA_SIZE, 2, 7, darkMat);
+    addBlock(-half, 0, 2, CFG.ARENA_SIZE, 7, darkMat);
+    addBlock(half, 0, 2, CFG.ARENA_SIZE, 7, darkMat);
 
-  let p = [-dx, dx, -dy, dy];
-  let q = [p1.x - minX, maxX - p1.x, p1.y - minY, maxY - p1.y];
-  let u1 = 0, u2 = 1;
+    // مجمعات أطلال صحراوية متوزعة
+    const clusters = [
+      { x: 0, z: 0 }, { x: -34, z: -30 }, { x: 38, z: -26 },
+      { x: -40, z: 32 }, { x: 36, z: 34 }, { x: 0, z: -50 }, { x: 0, z: 50 }
+    ];
+    clusters.forEach((cl, idx) => {
+      addBlock(cl.x, cl.z, idx === 0 ? 10 : 7, idx === 0 ? 10 : 7, 5.5, stoneMat);
+      addBlock(cl.x + 12, cl.z - 6, 8, 1.5, 2.8, wallMat);
+      addBlock(cl.x - 11, cl.z + 8, 1.5, 8, 2.8, wallMat);
+      addBlock(cl.x + 4, cl.z + 12, 6, 1.5, 2.2, wallMat);
+    });
 
-  for (let i = 0; i < 4; i++) {
-    if (p[i] === 0) {
-      if (q[i] < 0) return false;
-    } else {
-      let t = q[i] / p[i];
-      if (p[i] < 0 && u1 < t) u1 = t;
-      else if (p[i] > 0 && u2 > t) u2 = t;
-      if (u1 > u2) return false;
+    // أعمدة وصخور عشوائية للغطاء
+    for (let i = 0; i < 28; i++) {
+      const rx = (Math.random() - 0.5) * (CFG.ARENA_SIZE - 26);
+      const rz = (Math.random() - 0.5) * (CFG.ARENA_SIZE - 26);
+      if (Math.hypot(rx, rz) < 12) continue;
+      const s = 2.2 + Math.random() * 2.5;
+      const h = 1.8 + Math.random() * 3.8;
+      addBlock(rx, rz, s, s, h, Math.random() > 0.5 ? wallMat : stoneMat);
+    }
+
+    // صناديق النهب المضيئة
+    const lootTypes = ['ar', 'shotgun', 'sniper', 'med', 'armor'];
+    const lootColors = {
+      ar: 0xffc44d, shotgun: 0xff6b35, sniper: 0xff2e63, med: 0x22c55e, armor: 0x38bdf8
+    };
+    for (let i = 0; i < 20; i++) {
+      const lx = (Math.random() - 0.5) * (CFG.ARENA_SIZE - 30);
+      const lz = (Math.random() - 0.5) * (CFG.ARENA_SIZE - 30);
+      const type = lootTypes[i % lootTypes.length];
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 0.9, 1.15),
+        new THREE.MeshBasicMaterial({ color: lootColors[type] })
+      );
+      mesh.position.set(lx, 0.55, lz);
+      scene.add(mesh);
+      lootCrates.push({ x: lx, z: lz, type, mesh });
     }
   }
-  return true;
-}
 
-// ================= LOOT CRATES & ENERGY DOMES =================
-class LootCrate {
-  constructor(x, y, itemType) {
-    this.x = x;
-    this.y = y;
-    this.type = itemType;
-    this.pulse = Math.random() * Math.PI * 2;
+  // فحص تصادم دائرة مع المكعبات
+  function resolveObstacles(pos, radius = 0.7) {
+    const half = CFG.ARENA_SIZE / 2 - 2;
+    pos.x = Math.max(-half, Math.min(half, pos.x));
+    pos.z = Math.max(-half, Math.min(half, pos.z));
+    for (const o of obstacles) {
+      const minX = o.x - o.w / 2 - radius;
+      const maxX = o.x + o.w / 2 + radius;
+      const minZ = o.z - o.d / 2 - radius;
+      const maxZ = o.z + o.d / 2 + radius;
+      if (pos.x > minX && pos.x < maxX && pos.z > minZ && pos.z < maxZ) {
+        const dx1 = Math.abs(pos.x - minX);
+        const dx2 = Math.abs(maxX - pos.x);
+        const dz1 = Math.abs(pos.z - minZ);
+        const dz2 = Math.abs(maxZ - pos.z);
+        const m = Math.min(dx1, dx2, dz1, dz2);
+        if (m === dx1) pos.x = minX;
+        else if (m === dx2) pos.x = maxX;
+        else if (m === dz1) pos.z = minZ;
+        else pos.z = maxZ;
+      }
+    }
   }
-  open(player) {
-    if (this.type === 'shield') {
-      player.shield = clamp(player.shield + 50, 0, player.maxShield);
-    } else if (this.type === 'health') {
-      player.hp = clamp(player.hp + 50, 0, player.maxHp);
-    } else if (WEAPONS[this.type]) {
-      player.weapon = WEAPONS[this.type];
-      player.ammo = player.weapon.magSize;
+
+  // رسم أثر الرصاصة
+  function spawnTracer(from, to, color = 0xffd166) {
+    const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const line = new THREE.Line(geo, mat);
+    scene.add(line);
+    tracers.push({ mesh: line, life: 0.08 });
+  }
+
+  // ================= حالة اللاعب والمباراة =================
+  const playerMesh = createSoldierMesh(0x2563eb, 0x38bdf8);
+  scene.add(playerMesh);
+
+  const player = {
+    pos: new THREE.Vector3(0, 0, 14),
+    vy: 0,
+    grounded: true,
+    yaw: 0,
+    pitch: -0.08,
+    hp: 100,
+    armor: 50,
+    alive: true,
+    weapon: WEAPONS.ar,
+    ammo: 30,
+    reloading: false,
+    reloadTimer: 0,
+    fireTimer: 0,
+    ads: false
+  };
+
+  let gameState = 'menu'; // menu | play | over
+  let kills = 0;
+  let damageDealt = 0;
+  let matchTime = 0;
+  let zoneRadius = CFG.START_ZONE_R;
+  let zoneTimer = CFG.ZONE_WAIT_TIME;
+  let zoneShrinking = false;
+  let menuAngle = 0;
+  let nearbyCrate = null;
+
+  // إضافات الواجهة
+  const elHud = document.getElementById('hud');
+  const elTouch = document.getElementById('touch-controls');
+  const elStart = document.getElementById('start-screen');
+  const elEnd = document.getElementById('end-screen');
+  const elCrosshair = document.getElementById('crosshair');
+  const elHitMarker = document.getElementById('hit-marker');
+  const elDamageFlash = document.getElementById('damage-flash');
+  const elKillFeed = document.getElementById('kill-feed');
+  const elLootPrompt = document.getElementById('loot-prompt');
+  const elBtnLoot = document.getElementById('btn-loot');
+
+  function showFeed(msg) {
+    const div = document.createElement('div');
+    div.className = 'feed-msg';
+    div.textContent = msg;
+    elKillFeed.prepend(div);
+    setTimeout(() => div.remove(), 3500);
+  }
+
+  function flashHit() {
+    elHitMarker.style.opacity = '1';
+    setTimeout(() => elHitMarker.style.opacity = '0', 110);
+  }
+
+  function flashDamage() {
+    elDamageFlash.style.opacity = '0.85';
+    setTimeout(() => elDamageFlash.style.opacity = '0', 160);
+  }
+
+  // ================= إنشاء البوتات =================
+  const BOT_NAMES = ['صقر', 'الذئب', 'عاصفة', 'الشبح', 'رعد', 'نمر', 'فارس', 'وميض', 'برق', 'سراب', 'قناص', 'عقرب'];
+  function spawnBots() {
+    bots.forEach(b => scene.remove(b.mesh));
+    bots.length = 0;
+    for (let i = 0; i < CFG.BOT_COUNT; i++) {
+      const ang = (i / CFG.BOT_COUNT) * Math.PI * 2;
+      const dist = 36 + Math.random() * 44;
+      const pos = new THREE.Vector3(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+      resolveObstacles(pos, 1);
+      const mesh = createSoldierMesh(0xb91c1c, 0xffd166);
+      mesh.position.copy(pos);
+      scene.add(mesh);
+      bots.push({
+        name: BOT_NAMES[i % BOT_NAMES.length],
+        pos,
+        mesh,
+        hp: 85,
+        alive: true,
+        yaw: Math.random() * Math.PI * 2,
+        fireTimer: 0.8 + Math.random() * 1.2,
+        moveTimer: 0,
+        moveDir: new THREE.Vector3()
+      });
+    }
+  }
+
+  // ================= بدء وإعادة المباراة =================
+  function startMatch() {
+    AudioFX.init();
+    buildWorld();
+    spawnBots();
+
+    player.pos.set(0, 0, 14);
+    player.vy = 0;
+    player.grounded = true;
+    player.yaw = 0;
+    player.pitch = -0.06;
+    player.hp = 100;
+    player.armor = 50;
+    player.alive = true;
+    player.weapon = WEAPONS.ar;
+    player.ammo = player.weapon.mag;
+    player.reloading = false;
+    player.reloadTimer = 0;
+    player.fireTimer = 0;
+    player.ads = false;
+    playerMesh.visible = true;
+
+    kills = 0;
+    damageDealt = 0;
+    matchTime = 0;
+    zoneRadius = CFG.START_ZONE_R;
+    zoneTimer = CFG.ZONE_WAIT_TIME;
+    zoneShrinking = false;
+    zoneMesh.scale.set(zoneRadius, 1, zoneRadius);
+
+    elKillFeed.innerHTML = '';
+    elStart.style.display = 'none';
+    elEnd.style.display = 'none';
+    elHud.style.display = 'block';
+    updateTouchVisibility();
+    gameState = 'play';
+    showFeed('بدأت المعركة! ابقَ داخل المنطقة الآمنة');
+  }
+
+  function endMatch(victory, rank) {
+    gameState = 'over';
+    elHud.style.display = 'none';
+    elTouch.style.display = 'none';
+    elEnd.style.display = 'flex';
+    const title = document.getElementById('end-title');
+    title.textContent = victory ? 'أنت الفائز! المركز الأول' : 'تم إقصاؤك';
+    title.style.color = victory ? '#4ade80' : '#f87171';
+    document.getElementById('end-subtitle').textContent = victory
+      ? 'سيطرت على صحراء البقاء ببراعة!'
+      : 'حاول مجدداً وانتبه للعاصفة والأعداء.';
+    document.getElementById('end-rank').textContent = '#' + rank;
+    document.getElementById('end-kills').textContent = kills;
+    document.getElementById('end-damage').textContent = Math.round(damageDealt);
+    const m = String(Math.floor(matchTime / 60)).padStart(2, '0');
+    const s = String(Math.floor(matchTime % 60)).padStart(2, '0');
+    document.getElementById('end-time').textContent = `${m}:${s}`;
+  }
+
+  function updateTouchVisibility() {
+    const isMobile = window.innerWidth <= 900 || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    elTouch.style.display = (gameState === 'play' && isMobile) ? 'block' : 'none';
+  }
+
+  // ================= الإدخال (لوحة المفاتيح + الماوس + اللمس) =================
+  const keys = {};
+  let firing = false;
+  let joyVec = { x: 0, y: 0 };
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (gameState !== 'play') return;
+    if (e.code === 'KeyR') startReload();
+    if (e.code === 'KeyE') tryLoot();
+    if (e.code === 'Space' && player.grounded) {
+      player.vy = CFG.JUMP_FORCE;
+      player.grounded = false;
+    }
+  });
+  window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'play') return;
+    AudioFX.init();
+    if (e.button === 0) firing = true;
+    if (e.button === 2) toggleADS(true);
+    if (document.pointerLockElement !== canvas && window.innerWidth > 900) {
+      canvas.requestPointerLock?.();
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) firing = false;
+    if (e.button === 2) toggleADS(false);
+  });
+  window.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('mousemove', (e) => {
+    if (gameState !== 'play') return;
+    if (document.pointerLockElement === canvas || firing) {
+      const sens = player.ads ? 0.0018 : 0.0032;
+      player.yaw -= e.movementX * sens;
+      player.pitch = Math.max(-0.55, Math.min(0.45, player.pitch - e.movementY * sens));
+    }
+  });
+
+  // عصا الحركة اللمسية
+  const joyZone = document.getElementById('joystick-zone');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyId = null, joyCX = 0, joyCY = 0;
+
+  joyZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    joyId = t.identifier;
+    const r = joyZone.getBoundingClientRect();
+    joyCX = r.left + r.width / 2;
+    joyCY = r.top + r.height / 2;
+  });
+  joyZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyId) {
+        let dx = t.clientX - joyCX;
+        let dy = t.clientY - joyCY;
+        const maxR = 42;
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx = dx / d * maxR; dy = dy / d * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVec.x = dx / maxR;
+        joyVec.y = dy / maxR;
+      }
+    }
+  });
+  const resetJoy = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyId) {
+        joyId = null;
+        joyVec.x = 0; joyVec.y = 0;
+        joyKnob.style.transform = 'translate(0, 0)';
+      }
+    }
+  };
+  joyZone.addEventListener('touchend', resetJoy);
+  joyZone.addEventListener('touchcancel', resetJoy);
+
+  // سحب الكاميرا باليمين
+  const lookZone = document.getElementById('look-zone');
+  let lookId = null, lastLX = 0, lastLY = 0;
+  lookZone.addEventListener('touchstart', (e) => {
+    const t = e.changedTouches[0];
+    lookId = t.identifier;
+    lastLX = t.clientX;
+    lastLY = t.clientY;
+  });
+  lookZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookId) {
+        const dx = t.clientX - lastLX;
+        const dy = t.clientY - lastLY;
+        lastLX = t.clientX;
+        lastLY = t.clientY;
+        const sens = player.ads ? 0.003 : 0.0055;
+        player.yaw -= dx * sens;
+        player.pitch = Math.max(-0.55, Math.min(0.45, player.pitch - dy * sens));
+      }
+    }
+  });
+  const resetLook = (e) => {
+    for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null;
+  };
+  lookZone.addEventListener('touchend', resetLook);
+  lookZone.addEventListener('touchcancel', resetLook);
+
+  // أزرار اللمس
+  document.getElementById('btn-fire').addEventListener('touchstart', (e) => {
+    e.preventDefault(); AudioFX.init(); firing = true;
+  });
+  document.getElementById('btn-fire').addEventListener('touchend', (e) => {
+    e.preventDefault(); firing = false;
+  });
+  document.getElementById('btn-ads').addEventListener('touchstart', (e) => {
+    e.preventDefault(); toggleADS(!player.ads);
+  });
+  document.getElementById('btn-jump').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (player.grounded) { player.vy = CFG.JUMP_FORCE; player.grounded = false; }
+  });
+  document.getElementById('btn-reload').addEventListener('touchstart', (e) => {
+    e.preventDefault(); startReload();
+  });
+  elBtnLoot.addEventListener('touchstart', (e) => {
+    e.preventDefault(); tryLoot();
+  });
+
+  document.getElementById('btn-start').addEventListener('click', startMatch);
+  document.getElementById('btn-restart').addEventListener('click', startMatch);
+
+  function toggleADS(on) {
+    player.ads = on;
+    camera.fov = on ? 42 : 68;
+    camera.updateProjectionMatrix();
+    elCrosshair.classList.toggle('ads', on);
+  }
+
+  function startReload() {
+    if (player.reloading || player.ammo === player.weapon.mag) return;
+    player.reloading = true;
+    player.reloadTimer = player.weapon.reloadTime;
+    AudioFX.reload();
+  }
+
+  function tryLoot() {
+    if (!nearbyCrate) return;
+    const c = nearbyCrate;
+    if (c.type === 'med') {
+      player.hp = Math.min(100, player.hp + 45);
+      showFeed('التقطت حقيبة إسعاف (+45 صحة)');
+    } else if (c.type === 'armor') {
+      player.armor = Math.min(100, player.armor + 50);
+      showFeed('التقطت درعاً تكتيكياً (+50 درع)');
+    } else if (WEAPONS[c.type]) {
+      player.weapon = WEAPONS[c.type];
+      player.ammo = player.weapon.mag;
       player.reloading = false;
-      player.reloadTimer = 0;
+      showFeed('تجهزت بـ ' + player.weapon.name);
     }
-  }
-  draw(ctx) {
-    this.pulse += 0.05;
-    const glow = Math.sin(this.pulse) * 4 + 6;
-
-    ctx.save();
-    ctx.shadowBlur = glow;
-    ctx.shadowColor = this.type.includes('gun') || this.type === 'carbine' ? '#ffaa00' : '#00ffcc';
-
-    ctx.fillStyle = '#1c172a';
-    ctx.fillRect(this.x - 12, this.y - 12, 24, 24);
-
-    ctx.strokeStyle = ctx.shadowColor;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(this.x - 12, this.y - 12, 24, 24);
-
-    ctx.fillStyle = ctx.shadowColor;
-    ctx.fillRect(this.x - 4, this.y - 4, 8, 8);
-    ctx.restore();
-  }
-}
-
-class EnergyDome {
-  constructor(x, y, owner) {
-    this.x = x;
-    this.y = y;
-    this.owner = owner;
-    this.radius = 85;
-    this.life = 6.0;
-  }
-  draw(ctx) {
-    ctx.save();
-    ctx.strokeStyle = '#00bbff';
-    ctx.lineWidth = 2;
-    ctx.shadowBlur = 14;
-    ctx.shadowColor = '#00bbff';
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(0, 187, 255, 0.08)';
-    ctx.fill();
-    ctx.restore();
-  }
-}
-
-// ================= PLAYER & AI CONTROLLER =================
-class Player {
-  constructor(x, y, isBot = false, name = 'BOT') {
-    this.x = x;
-    this.y = y;
-    this.vx = 0;
-    this.vy = 0;
-    this.radius = 16;
-    this.isBot = isBot;
-    this.name = name;
-
-    // Attributes
-    this.hp = 100;
-    this.maxHp = 100;
-    this.shield = 50;
-    this.maxShield = 50;
-    this.alive = true;
-
-    // Weapon & Gadget
-    this.weapon = WEAPONS.carbine;
-    this.ammo = this.weapon.magSize;
-    this.fireCooldown = 0;
-    this.reloading = false;
-    this.reloadTimer = 0;
-    this.angle = 0;
-
-    this.gadgetCooldown = 0;
-    this.gadgetMaxCooldown = 6.0;
-    this.dashTimer = 0;
-    this.dashVx = 0;
-    this.dashVy = 0;
-
-    // Overdrive Mechanic
-    this.heat = 0; // 0 - 100%
-
-    // Bot AI state machine
-    this.aiState = 'PATROL';
-    this.aiTarget = null;
-    this.aiTimer = 0;
-    this.aiMoveAngle = Math.random() * Math.PI * 2;
-    this.aiCrateTarget = null;
+    AudioFX.loot();
+    scene.remove(c.mesh);
+    const idx = lootCrates.indexOf(c);
+    if (idx !== -1) lootCrates.splice(idx, 1);
+    nearbyCrate = null;
   }
 
-  update(dt, engine) {
-    if (!this.alive) return;
+  // إطلاق النار من اللاعب
+  const raycaster = new THREE.Raycaster();
+  function playerShoot() {
+    if (player.reloading || player.fireTimer > 0) return;
+    if (player.ammo <= 0) { startReload(); return; }
 
-    if (this.fireCooldown > 0) this.fireCooldown -= dt;
-    if (this.gadgetCooldown > 0) this.gadgetCooldown -= dt;
+    player.ammo--;
+    player.fireTimer = player.weapon.fireRate;
+    AudioFX.gunshot(player.weapon.id);
 
-    if (this.reloading) {
-      this.reloadTimer -= dt;
-      if (this.reloadTimer <= 0) {
-        this.reloading = false;
-        this.ammo = this.weapon.magSize;
-      }
-    }
+    // وميض الفوهة
+    playerMesh.userData.muzzle.visible = true;
+    playerMesh.userData.muzzleTimer = 0.05;
 
-    // Input or AI handling
-    let moveX = 0;
-    let moveY = 0;
+    // ارتداد بسيط
+    player.pitch = Math.min(0.45, player.pitch + (player.weapon.id === 'sniper' ? 0.04 : 0.01));
 
-    if (!this.isBot) {
-      // Human control
-      if (engine.keys['KeyW'] || engine.keys['ArrowUp']) moveY -= 1;
-      if (engine.keys['KeyS'] || engine.ArrowDown) moveY += 1;
-      if (engine.keys['KeyA'] || engine.keys['ArrowLeft']) moveX -= 1;
-      if (engine.keys['KeyD'] || engine.keys['ArrowRight']) moveX += 1;
+    const botMeshes = bots.filter(b => b.alive).map(b => b.mesh);
+    const obstacleMeshes = obstacles.map(o => o.mesh);
 
-      if (engine.touchMove.active) {
-        moveX = engine.touchMove.x;
-        moveY = engine.touchMove.y;
+    for (let p = 0; p < player.weapon.pellets; p++) {
+      const sx = (Math.random() - 0.5) * player.weapon.spread;
+      const sy = (Math.random() - 0.5) * player.weapon.spread;
+      raycaster.setFromCamera(new THREE.Vector2(sx, sy), camera);
+      const dir = raycaster.ray.direction.clone();
+      const startPos = playerMesh.position.clone().add(new THREE.Vector3(0, 1.55, 0));
+      let endPos = startPos.clone().add(dir.multiplyScalar(player.weapon.range));
+
+      // فحص المباني
+      const wallHits = raycaster.intersectObjects(obstacleMeshes, false);
+      let maxDist = player.weapon.range;
+      if (wallHits.length > 0 && wallHits[0].distance < maxDist) {
+        maxDist = wallHits[0].distance;
+        endPos = wallHits[0].point;
       }
 
-      // Mouse Aim
-      const screenCenterX = engine.width / 2;
-      const screenCenterY = engine.height / 2;
-      this.angle = Math.atan2(engine.mouse.y - screenCenterY, engine.mouse.x - screenCenterX);
-
-      if (engine.mouse.isDown) {
-        this.shoot(engine);
-      }
-    } else {
-      // Bot AI
-      const aiInput = this.updateAI(dt, engine);
-      moveX = aiInput.x;
-      moveY = aiInput.y;
-    }
-
-    // Movement Physics
-    const baseSpeed = 240;
-    const speedMult = this.heat >= 100 ? 1.25 : 1.0;
-    let targetVx = moveX * baseSpeed * speedMult;
-    let targetVy = moveY * baseSpeed * speedMult;
-
-    // Normalize diagonal speed
-    const len = Math.hypot(moveX, moveY);
-    if (len > 1) {
-      targetVx = (moveX / len) * baseSpeed * speedMult;
-      targetVy = (moveY / len) * baseSpeed * speedMult;
-    }
-
-    if (this.dashTimer > 0) {
-      this.dashTimer -= dt;
-      this.vx = this.dashVx;
-      this.vy = this.dashVy;
-      // Dash particle trail
-      if (Math.random() < 0.6) {
-        engine.createSparks(this.x, this.y, '#00ffcc', 1);
-      }
-    } else {
-      this.vx += (targetVx - this.vx) * 0.22;
-      this.vy += (targetVy - this.vy) * 0.22;
-    }
-
-    // Position integration with continuous sub-stepping
-    const steps = 3;
-    const subDt = dt / steps;
-    for (let s = 0; s < steps; s++) {
-      this.x += this.vx * subDt;
-      this.resolveWallCollisions(engine.walls);
-      this.y += this.vy * subDt;
-      this.resolveWallCollisions(engine.walls);
-    }
-
-    this.x = clamp(this.x, this.radius, CONFIG.MAP_SIZE - this.radius);
-    this.y = clamp(this.y, this.radius, CONFIG.MAP_SIZE - this.radius);
-
-    // Overdrive heat dynamics
-    const speed = Math.hypot(this.vx, this.vy);
-    if (speed > 80) {
-      this.heat = clamp(this.heat + dt * 24, 0, 100);
-    } else {
-      this.heat = clamp(this.heat - dt * 32, 0, 100);
-    }
-  }
-
-  resolveWallCollisions(walls) {
-    for (const w of walls) {
-      const closestX = clamp(this.x, w.x, w.x + w.w);
-      const closestY = clamp(this.y, w.y, w.y + w.h);
-
-      const dx = this.x - closestX;
-      const dy = this.y - closestY;
-      const dSq = dx * dx + dy * dy;
-
-      if (dSq < this.radius * this.radius) {
-        const d = Math.sqrt(dSq);
-        if (d > 0.0001) {
-          const overlap = this.radius - d;
-          this.x += (dx / d) * overlap;
-          this.y += (dy / d) * overlap;
-        } else {
-          // Inside wall center - push out horizontally
-          this.x += this.radius;
+      // فحص البوتات
+      const botHits = raycaster.intersectObjects(botMeshes, true);
+      if (botHits.length > 0 && botHits[0].distance < maxDist) {
+        endPos = botHits[0].point;
+        let hitObj = botHits[0].object;
+        while (hitObj.parent && !botMeshes.includes(hitObj)) hitObj = hitObj.parent;
+        const bot = bots.find(b => b.mesh === hitObj && b.alive);
+        if (bot) {
+          bot.hp -= player.weapon.damage;
+          damageDealt += player.weapon.damage;
+          flashHit();
+          AudioFX.hit();
+          if (bot.hp <= 0) {
+            bot.alive = false;
+            bot.mesh.visible = false;
+            kills++;
+            showFeed(`قضيت على ${bot.name} باستخدام ${player.weapon.name}`);
+          }
         }
       }
+      spawnTracer(startPos, endPos, player.weapon.color);
+    }
+
+    if (player.ammo === 0) startReload();
+  }
+
+  // إلحاق ضرر باللاعب
+  function damagePlayer(amount, sourceName) {
+    if (!player.alive) return;
+    if (player.armor > 0) {
+      const abs = Math.min(player.armor, amount * 0.65);
+      player.armor -= abs;
+      amount -= abs;
+    }
+    player.hp -= amount;
+    flashDamage();
+    if (player.hp <= 0) {
+      player.hp = 0;
+      player.alive = false;
+      playerMesh.visible = false;
+      const aliveBots = bots.filter(b => b.alive).length;
+      showFeed(`تم إقصاؤك بواسطة ${sourceName}`);
+      endMatch(false, aliveBots + 1);
     }
   }
 
-  shoot(engine) {
-    if (this.reloading || this.fireCooldown > 0) return;
+  // ================= حلقة التحديث الرئيسية =================
+  let lastTime = performance.now();
+  function animate() {
+    requestAnimationFrame(animate);
+    const now = performance.now();
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
 
-    if (this.ammo <= 0) {
-      this.reload();
+    // تدوير الكاميرا في شاشة البداية
+    if (gameState === 'menu') {
+      menuAngle += dt * 0.25;
+      camera.position.set(Math.cos(menuAngle) * 34, 15, Math.sin(menuAngle) * 34);
+      camera.lookAt(0, 2, 0);
+      renderer.render(scene, camera);
       return;
     }
 
-    this.ammo--;
-    this.fireCooldown = this.weapon.fireRate;
+    if (gameState === 'play') {
+      matchTime += dt;
 
-    const muzzleDist = this.radius + 12;
-    const startX = this.x + Math.cos(this.angle) * muzzleDist;
-    const startY = this.y + Math.sin(this.angle) * muzzleDist;
-
-    if (this.weapon.id === 'shotgun') {
-      for (let i = 0; i < this.weapon.pellets; i++) {
-        const spread = (Math.random() - 0.5) * this.weapon.spread;
-        engine.spawnBullet(this, startX, startY, this.angle + spread, this.weapon);
+      // تحديث المنطقة الآمنة
+      zoneTimer -= dt;
+      if (!zoneShrinking && zoneTimer <= 0) {
+        zoneShrinking = true;
+        zoneTimer = CFG.ZONE_SHRINK_TIME;
+        showFeed('تحذير: المنطقة الآمنة بدأت تتقلص!');
+      } else if (zoneShrinking) {
+        const shrinkSpeed = (CFG.START_ZONE_R - CFG.MIN_ZONE_R) / CFG.ZONE_SHRINK_TIME;
+        zoneRadius = Math.max(CFG.MIN_ZONE_R, zoneRadius - shrinkSpeed * dt);
+        zoneMesh.scale.set(zoneRadius, 1, zoneRadius);
       }
-      if (!this.isBot) sfx.playShot(0.8, false);
-    } else if (this.weapon.id === 'railgun') {
-      engine.spawnBullet(this, startX, startY, this.angle, this.weapon);
-      if (!this.isBot) sfx.playShot(1.4, true);
-    } else {
-      const spread = (Math.random() - 0.5) * this.weapon.spread;
-      engine.spawnBullet(this, startX, startY, this.angle + spread, this.weapon);
-      if (!this.isBot) sfx.playShot(1.0, false);
-    }
 
-    if (this.ammo === 0) {
-      this.reload();
-    }
-  }
+      // حركة اللاعب
+      let mx = joyVec.x;
+      let my = joyVec.y;
+      if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
 
-  reload() {
-    if (this.reloading || this.ammo === this.weapon.magSize) return;
-    this.reloading = true;
-    this.reloadTimer = this.weapon.reloadTime;
-  }
+      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const move = new THREE.Vector3();
+      move.addScaledVector(forward, -my);
+      move.addScaledVector(right, mx);
 
-  useGadget(engine) {
-    if (this.gadgetCooldown > 0 || !this.alive) return;
-    this.gadgetCooldown = this.gadgetMaxCooldown;
-    this.dashTimer = 0.22;
+      const moving = move.lengthSq() > 0.01;
+      if (moving) {
+        move.normalize();
+        const spd = keys['ShiftLeft'] ? CFG.SPRINT_SPEED : CFG.PLAYER_SPEED;
+        player.pos.addScaledVector(move, spd * dt);
+        resolveObstacles(player.pos, 0.7);
+      }
 
-    const dashSpeed = 750;
-    this.dashVx = Math.cos(this.angle) * dashSpeed;
-    this.dashVy = Math.sin(this.angle) * dashSpeed;
+      // الجاذبية والقفز
+      player.vy -= CFG.GRAVITY * dt;
+      player.pos.y += player.vy * dt;
+      if (player.pos.y <= 0) {
+        player.pos.y = 0;
+        player.vy = 0;
+        player.grounded = true;
+      }
 
-    // Drop Energy Dome at launch location
-    if (window.game) {
-      window.game.domes.push(new EnergyDome(this.x, this.y, this));
-    }
+      // تحديث مجسم اللاعب وأنيميشن الأرجل
+      playerMesh.position.copy(player.pos);
+      playerMesh.rotation.y = player.yaw;
+      const swing = moving ? Math.sin(now * 0.014) * 0.55 : 0;
+      playerMesh.userData.leftLeg.rotation.x = swing;
+      playerMesh.userData.rightLeg.rotation.x = -swing;
 
-    if (!this.isBot) {
-      sfx.playDash();
-    }
-  }
+      if (playerMesh.userData.muzzleTimer > 0) {
+        playerMesh.userData.muzzleTimer -= dt;
+        if (playerMesh.userData.muzzleTimer <= 0) playerMesh.userData.muzzle.visible = false;
+      }
 
-  takeDamage(amount, attacker = null, isZone = false) {
-    if (!this.alive) return;
+      // كاميرا الشخص الثالث فوق الكتف
+      const camDist = player.ads ? 2.8 : 6.2;
+      const shoulderOffset = player.ads ? 0.65 : 0.9;
+      const camOffset = new THREE.Vector3(
+        Math.sin(player.yaw) * camDist + Math.cos(player.yaw) * shoulderOffset,
+        2.5 - Math.sin(player.pitch) * camDist * 0.65,
+        Math.cos(player.yaw) * camDist - Math.sin(player.yaw) * shoulderOffset
+      );
+      const desiredCam = player.pos.clone().add(camOffset);
+      desiredCam.y = Math.max(1.2, desiredCam.y);
+      camera.position.lerp(desiredCam, 0.25);
 
-    if (!isZone && this.shield > 0) {
-      const absorbed = Math.min(this.shield, amount);
-      this.shield -= absorbed;
-      amount -= absorbed;
-    }
+      const lookTarget = player.pos.clone().add(new THREE.Vector3(
+        -Math.sin(player.yaw) * 18,
+        1.8 + Math.sin(player.pitch) * 12,
+        -Math.cos(player.yaw) * 18
+      ));
+      camera.lookAt(lookTarget);
 
-    this.hp -= amount;
-
-    if (this.hp <= 0) {
-      this.hp = 0;
-      this.alive = false;
-
-      // Death broadcast
-      let killerName = 'THE STORM';
-      if (attacker) {
-        killerName = attacker.name;
-        if (attacker === window.game.player) {
-          window.game.kills++;
+      // إطلاق النار والتلقيم
+      if (player.fireTimer > 0) player.fireTimer -= dt;
+      if (player.reloading) {
+        player.reloadTimer -= dt;
+        if (player.reloadTimer <= 0) {
+          player.reloading = false;
+          player.ammo = player.weapon.mag;
         }
       }
-      window.game.addKillFeed(`${this.name} WAS ELIMINATED BY ${killerName}`);
-      window.game.createSparks(this.x, this.y, '#ff0055', 22);
+      if (firing) playerShoot();
 
-      // Drop currently held weapon as crate on death
-      window.game.crates.push(new LootCrate(this.x, this.y, this.weapon.id));
-    }
-  }
+      // ضرر العاصفة للاعب
+      const distFromCenter = Math.hypot(player.pos.x, player.pos.z);
+      if (distFromCenter > zoneRadius) {
+        damagePlayer(CFG.ZONE_DPS * dt, 'العاصفة');
+      }
 
-  updateAI(dt, engine) {
-    this.aiTimer -= dt;
+      // دوران صناديق النهب وفحص القرب
+      nearbyCrate = null;
+      let minCDist = 3.2;
+      for (const c of lootCrates) {
+        c.mesh.rotation.y += dt * 1.4;
+        const d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+        if (d < minCDist) { minCDist = d; nearbyCrate = c; }
+      }
+      elLootPrompt.style.display = nearbyCrate ? 'block' : 'none';
+      elBtnLoot.style.display = nearbyCrate ? 'flex' : 'none';
 
-    // Check distance to storm center
-    const distToZoneCenter = dist(this.x, this.y, engine.zone.currentX, engine.zone.currentY);
-    const outsideZone = distToZoneCenter > engine.zone.currentR * 0.85;
+      // تحديث البوتات
+      for (const b of bots) {
+        if (!b.alive) continue;
+        const dToPlayer = b.pos.distanceTo(player.pos);
+        const dZone = Math.hypot(b.pos.x, b.pos.z);
 
-    // 1. High priority: Run inside zone if endangered
-    if (outsideZone) {
-      this.aiState = 'FLEE_ZONE';
-    } else if (this.aiState === 'FLEE_ZONE') {
-      this.aiState = 'PATROL';
-    }
-
-    // 2. Scan for visible enemies
-    let closestEnemy = null;
-    let closestDist = 550;
-
-    for (const p of engine.players) {
-      if (!p.alive || p === this) continue;
-      const d = dist(this.x, this.y, p.x, p.y);
-      if (d < closestDist) {
-        // Line of sight ray check
-        let blocked = false;
-        for (const w of engine.walls) {
-          if (lineIntersectsRect({ x: this.x, y: this.y }, { x: p.x, y: p.y }, w)) {
-            blocked = true;
-            break;
+        b.moveTimer -= dt;
+        if (dZone > zoneRadius * 0.88) {
+          // الاتجاه نحو المركز الآمن
+          b.moveDir.set(-b.pos.x, 0, -b.pos.z).normalize();
+        } else if (dToPlayer < 40) {
+          // حركة جانبية قتالية
+          if (b.moveTimer <= 0) {
+            b.moveTimer = 1.4 + Math.random();
+            const toP = player.pos.clone().sub(b.pos).normalize();
+            b.moveDir.set(-toP.z, 0, toP.x).multiplyScalar(Math.random() > 0.5 ? 1 : -1);
           }
+        } else if (b.moveTimer <= 0) {
+          b.moveTimer = 2 + Math.random() * 2;
+          const a = Math.random() * Math.PI * 2;
+          b.moveDir.set(Math.cos(a), 0, Math.sin(a));
         }
-        if (!blocked) {
-          closestEnemy = p;
-          closestDist = d;
-        }
-      }
-    }
 
-    if (closestEnemy && this.aiState !== 'FLEE_ZONE') {
-      this.aiState = 'COMBAT';
-      this.aiTarget = closestEnemy;
-    } else if (this.aiState === 'COMBAT' && (!this.aiTarget || !this.aiTarget.alive)) {
-      this.aiState = 'PATROL';
-      this.aiTarget = null;
-    }
+        b.pos.addScaledVector(b.moveDir, 5.2 * dt);
+        resolveObstacles(b.pos, 0.7);
+        b.mesh.position.copy(b.pos);
 
-    // AI Execution
-    let mx = 0;
-    let my = 0;
-
-    switch (this.aiState) {
-      case 'FLEE_ZONE': {
-        const angle = Math.atan2(engine.zone.targetY - this.y, engine.zone.targetX - this.x);
-        mx = Math.cos(angle);
-        my = Math.sin(angle);
-        this.angle = angle;
-        if (Math.random() < 0.02) this.useGadget(engine);
-        break;
-      }
-
-      case 'COMBAT': {
-        if (!this.aiTarget) break;
-        this.angle = Math.atan2(this.aiTarget.y - this.y, this.aiTarget.x - this.x);
-
-        // Combat strafe logic
-        const d = dist(this.x, this.y, this.aiTarget.x, this.aiTarget.y);
-        const strafeAngle = this.angle + Math.PI / 2;
-
-        if (d > 250) {
-          mx += Math.cos(this.angle) * 0.7;
-          my += Math.sin(this.angle) * 0.7;
-        } else if (d < 140) {
-          mx -= Math.cos(this.angle) * 0.8;
-          my -= Math.sin(this.angle) * 0.8;
-        }
-        mx += Math.cos(strafeAngle) * 0.6;
-        my += Math.sin(strafeAngle) * 0.6;
-
-        this.shoot(engine);
-        if (d < 180 && Math.random() < 0.03) this.useGadget(engine);
-        break;
-      }
-
-      case 'PATROL': {
-        if (this.aiTimer <= 0) {
-          this.aiTimer = 2.0 + Math.random() * 2.5;
-          this.aiMoveAngle = Math.random() * Math.PI * 2;
-
-          // Search for nearby crates to loot
-          let nearCrate = null;
-          let minCD = 300;
-          for (const c of engine.crates) {
-            const cd = dist(this.x, this.y, c.x, c.y);
-            if (cd < minCD) {
-              minCD = cd;
-              nearCrate = c;
+        // دوران البوت وإطلاق النار
+        if (dToPlayer < 48) {
+          b.yaw = Math.atan2(b.pos.x - player.pos.x, b.pos.z - player.pos.z);
+          b.mesh.rotation.y = b.yaw;
+          b.fireTimer -= dt;
+          if (b.fireTimer <= 0) {
+            b.fireTimer = 1.15 + Math.random() * 0.9;
+            const start = b.pos.clone().add(new THREE.Vector3(0, 1.5, 0));
+            const target = player.pos.clone().add(new THREE.Vector3(
+              (Math.random() - 0.5) * 1.4, 1.3, (Math.random() - 0.5) * 1.4
+            ));
+            spawnTracer(start, target, 0xff5722);
+            if (Math.random() < 0.35) {
+              damagePlayer(6 + Math.random() * 5, b.name);
             }
           }
-          this.aiCrateTarget = nearCrate;
-        }
-
-        if (this.aiCrateTarget) {
-          const ca = Math.atan2(this.aiCrateTarget.y - this.y, this.aiCrateTarget.x - this.x);
-          mx = Math.cos(ca);
-          my = Math.sin(ca);
-          this.angle = ca;
-          if (dist(this.x, this.y, this.aiCrateTarget.x, this.aiCrateTarget.y) < 30) {
-            this.aiCrateTarget.open(this);
-            engine.createSparks(this.aiCrateTarget.x, this.aiCrateTarget.y, '#00ffcc', 10);
-            const idx = engine.crates.indexOf(this.aiCrateTarget);
-            if (idx !== -1) engine.crates.splice(idx, 1);
-            this.aiCrateTarget = null;
-          }
         } else {
-          mx = Math.cos(this.aiMoveAngle) * 0.6;
-          my = Math.sin(this.aiMoveAngle) * 0.6;
-          this.angle = this.aiMoveAngle;
-        }
-        break;
-      }
-    }
-
-    return { x: mx, y: my };
-  }
-
-  draw(ctx) {
-    if (!this.alive) return;
-
-    ctx.save();
-    ctx.translate(this.x, this.y);
-
-    // Overdrive Aura
-    if (this.heat > 0) {
-      ctx.beginPath();
-      ctx.arc(0, 0, this.radius + 4 + (this.heat / 25), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 0, 85, ${(this.heat / 100) * 0.25})`;
-      ctx.fill();
-    }
-
-    // Body rotation
-    ctx.rotate(this.angle);
-
-    // Weapon barrel
-    ctx.fillStyle = '#2b233a';
-    ctx.fillRect(8, -3, 16, 6);
-    ctx.fillStyle = this.weapon.color;
-    ctx.fillRect(14, -2, 10, 4);
-
-    // Chassis circle
-    ctx.beginPath();
-    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
-    ctx.fillStyle = this.isBot ? '#2c253d' : '#14202e';
-    ctx.fill();
-
-    ctx.strokeStyle = this.isBot ? '#ff3366' : '#00ffcc';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Directional visor
-    ctx.fillStyle = this.isBot ? '#ff3366' : '#00ffcc';
-    ctx.fillRect(2, -4, 8, 8);
-
-    ctx.restore();
-
-    // Vitals overhead for bots
-    if (this.isBot) {
-      const barW = 28;
-      const barH = 4;
-      const barY = this.y - this.radius - 12;
-
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-      ctx.fillRect(this.x - barW / 2, barY, barW, barH);
-
-      const hpW = (this.hp / this.maxHp) * barW;
-      ctx.fillStyle = '#00ffaa';
-      ctx.fillRect(this.x - barW / 2, barY, hpW, barH);
-    }
-  }
-}
-
-// ================= GAME ENGINE & STATE =================
-class GameEngine {
-  constructor() {
-    this.canvas = document.getElementById('gameCanvas');
-    this.ctx = this.canvas.getContext('2d');
-    this.minimapCanvas = document.getElementById('minimap-canvas');
-    this.mmCtx = this.minimapCanvas.getContext('2d');
-
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
-
-    // Camera & Screen Shake
-    this.camera = { x: CONFIG.MAP_SIZE / 2, y: CONFIG.MAP_SIZE / 2, shake: 0 };
-
-    // Game Objects
-    this.players = [];
-    this.player = null;
-    this.bullets = [];
-    this.particles = [];
-    this.crates = [];
-    this.walls = [];
-    this.domes = [];
-
-    // Safe Zone
-    this.zone = {
-      startX: CONFIG.MAP_SIZE / 2,
-      startY: CONFIG.MAP_SIZE / 2,
-      startR: CONFIG.MAP_SIZE * 0.7,
-      currentX: CONFIG.MAP_SIZE / 2,
-      currentY: CONFIG.MAP_SIZE / 2,
-      currentR: CONFIG.MAP_SIZE * 0.7,
-      targetX: CONFIG.MAP_SIZE / 2,
-      targetY: CONFIG.MAP_SIZE / 2,
-      targetR: CONFIG.MAP_SIZE * 0.7,
-      stageIndex: -1,
-      timer: 0,
-      duration: 1,
-      state: 'WAIT'
-    };
-
-    // Match Metrics
-    this.matchActive = false;
-    this.matchStartTime = 0;
-    this.damageDealt = 0;
-    this.kills = 0;
-    this.lastTime = performance.now();
-
-    // Input States
-    this.keys = {};
-    this.mouse = { x: 0, y: 0, worldX: 0, worldY: 0, isDown: false, rightDown: false };
-    this.touchMove = { x: 0, y: 0, active: false };
-
-    this.bindInputs();
-    StatsManager.updateLobbyUI();
-  }
-
-  resize() {
-    this.width = this.canvas.width = window.innerWidth;
-    this.height = this.canvas.height = window.innerHeight;
-  }
-
-  bindInputs() {
-    window.addEventListener('keydown', (e) => {
-      this.keys[e.code] = true;
-      if (e.code === 'KeyR' && this.player) this.player.reload();
-      if (e.code === 'KeyE' || e.code === 'KeyF') this.tryInteract();
-      if (e.code === 'KeyM') {
-        const mm = document.getElementById('minimap-canvas');
-        mm.style.display = mm.style.display === 'none' ? 'block' : 'none';
-      }
-      if (e.code === 'ShiftLeft' || e.code === 'Space') {
-        if (this.player) this.player.useGadget(this);
-      }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      this.keys[e.code] = false;
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      this.mouse.x = e.clientX;
-      this.mouse.y = e.clientY;
-    });
-
-    window.addEventListener('mousedown', (e) => {
-      sfx.init();
-      if (e.button === 0) this.mouse.isDown = true;
-      if (e.button === 2) {
-        this.mouse.rightDown = true;
-        if (this.player) this.player.useGadget(this);
-      }
-    });
-
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.mouse.isDown = false;
-      if (e.button === 2) this.mouse.rightDown = false;
-    });
-
-    window.addEventListener('contextmenu', e => e.preventDefault());
-
-    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
-      document.getElementById('mobile-controls').style.display = 'block';
-      this.setupTouchControls();
-    }
-
-    document.getElementById('btn-deploy').addEventListener('click', () => {
-      sfx.init();
-      document.getElementById('modal-lobby').style.display = 'none';
-      this.startMatch();
-    });
-
-    document.getElementById('btn-restart').addEventListener('click', () => {
-      sfx.init();
-      document.getElementById('modal-gameover').style.display = 'none';
-      this.startMatch();
-    });
-  }
-
-  setupTouchControls() {
-    const stick = document.getElementById('stick-move');
-    const knob = document.getElementById('knob-move');
-    let touchId = null;
-    let startX = 0, startY = 0;
-
-    stick.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      const t = e.changedTouches[0];
-      touchId = t.identifier;
-      const rect = stick.getBoundingClientRect();
-      startX = rect.left + rect.width / 2;
-      startY = rect.top + rect.height / 2;
-    });
-
-    const handleMove = (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        const t = e.changedTouches[i];
-        if (t.identifier === touchId) {
-          let dx = t.clientX - startX;
-          let dy = t.clientY - startY;
-          let d = Math.sqrt(dx*dx + dy*dy);
-          let maxR = 40;
-          if (d > maxR) {
-            dx = (dx / d) * maxR;
-            dy = (dy / d) * maxR;
-          }
-          knob.style.transform = `translate(${dx}px, ${dy}px)`;
-          this.touchMove.x = dx / maxR;
-          this.touchMove.y = dy / maxR;
-          this.touchMove.active = true;
-        }
-      }
-    };
-
-    stick.addEventListener('touchmove', handleMove);
-    const handleEnd = (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === touchId) {
-          touchId = null;
-          knob.style.transform = `translate(0px, 0px)`;
-          this.touchMove.x = 0;
-          this.touchMove.y = 0;
-          this.touchMove.active = false;
-        }
-      }
-    };
-    stick.addEventListener('touchend', handleEnd);
-    stick.addEventListener('touchcancel', handleEnd);
-
-    document.getElementById('btn-fire').addEventListener('touchstart', (e) => { e.preventDefault(); this.mouse.isDown = true; });
-    document.getElementById('btn-fire').addEventListener('touchend', (e) => { e.preventDefault(); this.mouse.isDown = false; });
-    document.getElementById('btn-dash').addEventListener('touchstart', (e) => { e.preventDefault(); if (this.player) this.player.useGadget(this); });
-    document.getElementById('btn-reload').addEventListener('touchstart', (e) => { e.preventDefault(); if (this.player) this.player.reload(); });
-    document.getElementById('btn-loot').addEventListener('touchstart', (e) => { e.preventDefault(); this.tryInteract(); });
-  }
-
-  generateMap() {
-    this.walls = [];
-    this.crates = [];
-
-    const borderThickness = 120;
-    this.walls.push({ x: -borderThickness, y: -borderThickness, w: CONFIG.MAP_SIZE + borderThickness * 2, h: borderThickness });
-    this.walls.push({ x: -borderThickness, y: CONFIG.MAP_SIZE, w: CONFIG.MAP_SIZE + borderThickness * 2, h: borderThickness });
-    this.walls.push({ x: -borderThickness, y: 0, w: borderThickness, h: CONFIG.MAP_SIZE });
-    this.walls.push({ x: CONFIG.MAP_SIZE, y: 0, w: borderThickness, h: CONFIG.MAP_SIZE });
-
-    const gridCount = CONFIG.MAP_SIZE / 320;
-    for (let gx = 1; gx < gridCount - 1; gx++) {
-      for (let gy = 1; gy < gridCount - 1; gy++) {
-        const rand = Math.random();
-        const px = gx * 320 + (Math.random() * 80 - 40);
-        const py = gy * 320 + (Math.random() * 80 - 40);
-
-        if (rand < 0.45) {
-          const w = 140 + Math.random() * 60;
-          const h = 28;
-          this.walls.push({ x: px, y: py, w: w, h: h, color: '#2a243a' });
-          if (Math.random() > 0.4) {
-            this.walls.push({ x: px, y: py, w: h, h: w, color: '#2a243a' });
-          }
-        } else if (rand < 0.65) {
-          this.walls.push({ x: px, y: py, w: 60, h: 60, color: '#211c2e' });
+          b.mesh.rotation.y = Math.atan2(-b.moveDir.x, -b.moveDir.z);
         }
 
-        if (Math.random() < 0.35) {
-          const lootTypes = ['carbine', 'shotgun', 'railgun', 'shield', 'health'];
-          const picked = lootTypes[Math.floor(Math.random() * lootTypes.length)];
-          this.crates.push(new LootCrate(px + 80, py + 80, picked));
-        }
-      }
-    }
-  }
-
-  startMatch() {
-    this.generateMap();
-    this.players = [];
-    this.bullets = [];
-    this.particles = [];
-    this.domes = [];
-    this.damageDealt = 0;
-    this.kills = 0;
-    this.matchStartTime = performance.now();
-    this.matchActive = true;
-
-    const dropX = 400 + Math.random() * (CONFIG.MAP_SIZE - 800);
-    const dropY = 400 + Math.random() * (CONFIG.MAP_SIZE - 800);
-    this.player = new Player(dropX, dropY, false, 'OPERATOR');
-    this.players.push(this.player);
-
-    const botNames = [
-      'Ghost_404', 'Viper', 'Kodiak', 'ApexDust', 'Scythe', 'Rift', 'Null',
-      'Sandstorm', 'Echo', 'Cortex', 'Vector', 'Phantom', 'Blitz', 'Rogue',
-      'Zenith', 'Dusk', 'Mantis', 'Titan', 'Onyx', 'Solstice'
-    ];
-
-    for (let i = 0; i < CONFIG.BOT_COUNT; i++) {
-      let bx, by, collision;
-      let tries = 0;
-      do {
-        collision = false;
-        bx = 200 + Math.random() * (CONFIG.MAP_SIZE - 400);
-        by = 200 + Math.random() * (CONFIG.MAP_SIZE - 400);
-        for (const w of this.walls) {
-          if (bx > w.x - 40 && bx < w.x + w.w + 40 && by > w.y - 40 && by < w.y + w.h + 40) {
-            collision = true;
-            break;
+        // ضرر العاصفة للبوتات
+        if (dZone > zoneRadius) {
+          b.hp -= CFG.ZONE_DPS * dt;
+          if (b.hp <= 0) {
+            b.alive = false;
+            b.mesh.visible = false;
+            showFeed(`خرج ${b.name} بسبب العاصفة`);
           }
         }
-        tries++;
-      } while (collision && tries < 100);
-
-      const bot = new Player(bx, by, true, botNames[i % botNames.length]);
-      this.players.push(bot);
-    }
-
-    this.initSafeZone();
-    this.addKillFeed("DEPLOYMENT COMPLETE - THE CIRCUIT IS ACTIVE");
-  }
-
-  initSafeZone() {
-    this.zone.startX = CONFIG.MAP_SIZE / 2;
-    this.zone.startY = CONFIG.MAP_SIZE / 2;
-    this.zone.startR = CONFIG.MAP_SIZE * 0.65;
-    this.zone.currentX = this.zone.startX;
-    this.zone.currentY = this.zone.startY;
-    this.zone.currentR = this.zone.startR;
-    this.zone.targetX = this.zone.startX;
-    this.zone.targetY = this.zone.startY;
-    this.zone.targetR = this.zone.startR;
-    this.zone.stageIndex = -1;
-    this.advanceZoneStage();
-  }
-
-  advanceZoneStage() {
-    this.zone.stageIndex++;
-    if (this.zone.stageIndex >= CONFIG.ZONE_STAGES.length) {
-      return;
-    }
-    const stage = CONFIG.ZONE_STAGES[this.zone.stageIndex];
-    this.zone.state = 'WAIT';
-    this.zone.timer = stage.delay;
-    this.zone.duration = stage.delay;
-
-    this.zone.startX = this.zone.currentX;
-    this.zone.startY = this.zone.currentY;
-    this.zone.startR = this.zone.currentR;
-
-    const maxOffset = Math.max(0, this.zone.currentR - stage.radius);
-    const angle = Math.random() * Math.PI * 2;
-    const offset = Math.random() * maxOffset * 0.75;
-
-    this.zone.targetX = clamp(this.zone.currentX + Math.cos(angle) * offset, stage.radius + 100, CONFIG.MAP_SIZE - stage.radius - 100);
-    this.zone.targetY = clamp(this.zone.currentY + Math.sin(angle) * offset, stage.radius + 100, CONFIG.MAP_SIZE - stage.radius - 100);
-    this.zone.targetR = stage.radius;
-    sfx.playZoneWarning();
-  }
-
-  updateZone(dt) {
-    if (this.zone.stageIndex >= CONFIG.ZONE_STAGES.length) return;
-    const stage = CONFIG.ZONE_STAGES[this.zone.stageIndex];
-
-    this.zone.timer -= dt;
-
-    if (this.zone.state === 'WAIT') {
-      if (this.zone.timer <= 0) {
-        this.zone.state = 'SHRINK';
-        this.zone.timer = stage.shrinkTime;
-        this.zone.duration = stage.shrinkTime;
-
-        this.zone.startX = this.zone.currentX;
-        this.zone.startY = this.zone.currentY;
-        this.zone.startR = this.zone.currentR;
-
-        this.addKillFeed("WARNING: SANDSTORM COLLAPSE INITIATED");
-        sfx.playZoneWarning();
       }
-    } else if (this.zone.state === 'SHRINK') {
-      const progress = clamp(1 - (this.zone.timer / this.zone.duration), 0, 1);
 
-      // Smooth mathematical interpolation without drift
-      this.zone.currentR = this.zone.startR + (this.zone.targetR - this.zone.startR) * progress;
-      this.zone.currentX = this.zone.startX + (this.zone.targetX - this.zone.startX) * progress;
-      this.zone.currentY = this.zone.startY + (this.zone.targetY - this.zone.startY) * progress;
-
-      if (this.zone.timer <= 0) {
-        this.zone.currentR = this.zone.targetR;
-        this.zone.currentX = this.zone.targetX;
-        this.zone.currentY = this.zone.targetY;
-        this.advanceZoneStage();
-      }
-    }
-
-    // Zone Damage
-    const dps = stage.dps;
-    for (const p of this.players) {
-      if (!p.alive) continue;
-      const d = dist(p.x, p.y, this.zone.currentX, this.zone.currentY);
-      if (d > this.zone.currentR) {
-        p.takeDamage(dps * dt, null, true);
-        if (Math.random() < 0.25) {
-          this.createSparks(p.x, p.y, '#ff0055', 2);
+      // تحديث آثار الرصاص
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        tracers[i].life -= dt;
+        if (tracers[i].life <= 0) {
+          scene.remove(tracers[i].mesh);
+          tracers[i].mesh.geometry.dispose();
+          tracers.splice(i, 1);
         }
       }
-    }
-  }
 
-  spawnBullet(shooter, startX, startY, angle, weapon) {
-    const isOverheated = shooter.heat >= 100;
-    const dmgMultiplier = isOverheated ? 1.35 : 1.0;
+      // تحديث واجهة المستخدم (HUD)
+      const aliveBots = bots.filter(b => b.alive).length;
+      document.getElementById('hud-alive').textContent = aliveBots + (player.alive ? 1 : 0);
+      document.getElementById('hud-kills').textContent = kills;
+      const zEl = document.getElementById('hud-zone');
+      zEl.textContent = zoneShrinking ? `تتقلص ${Math.ceil(zoneRadius)}m` : `آمن ${Math.max(0, Math.ceil(zoneTimer))}s`;
+      zEl.classList.toggle('danger', zoneShrinking || distFromCenter > zoneRadius);
 
-    const b = {
-      owner: shooter,
-      x: startX,
-      y: startY,
-      vx: Math.cos(angle) * weapon.speed,
-      vy: Math.sin(angle) * weapon.speed,
-      distTraveled: 0,
-      maxRange: weapon.bulletRange,
-      damage: weapon.damage * dmgMultiplier,
-      color: isOverheated ? '#ff0055' : weapon.color,
-      size: weapon.bulletSize
-    };
-    this.bullets.push(b);
+      document.getElementById('hp-txt').textContent = Math.ceil(player.hp);
+      document.getElementById('hp-bar').style.width = Math.max(0, player.hp) + '%';
+      document.getElementById('armor-txt').textContent = Math.ceil(player.armor);
+      document.getElementById('armor-bar').style.width = Math.max(0, player.armor) + '%';
+      document.getElementById('weapon-name').textContent = player.weapon.name;
+      document.getElementById('weapon-ammo').textContent = player.reloading
+        ? `تلقيم...`
+        : `${player.ammo} / ${player.weapon.mag}`;
 
-    this.createMuzzleFlash(startX, startY, angle, b.color);
-    if (shooter === this.player) {
-      this.camera.shake = Math.min(12, this.camera.shake + (weapon.id === 'railgun' ? 7 : 2.5));
-    }
-  }
-
-  createMuzzleFlash(x, y, angle, color) {
-    for (let i = 0; i < 5; i++) {
-      const spd = 60 + Math.random() * 120;
-      const spreadAngle = angle + (Math.random() - 0.5) * 0.7;
-      this.particles.push({
-        x, y,
-        vx: Math.cos(spreadAngle) * spd,
-        vy: Math.sin(spreadAngle) * spd,
-        life: 0.12,
-        maxLife: 0.12,
-        size: 3.5,
-        color: color
-      });
-    }
-  }
-
-    createSparks(x, y, color = '#ffaa00', count = 8) {
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 40 + Math.random() * 180;
-      this.particles.push({
-        x, y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 0.2 + Math.random() * 0.25,
-        maxLife: 0.45,
-        size: 2 + Math.random() * 2,
-        color: color
-      });
-    }
-  }
-
-  tryInteract() {
-    if (!this.player || !this.player.alive) return;
-    for (let i = this.crates.length - 1; i >= 0; i--) {
-      const c = this.crates[i];
-      if (dist(this.player.x, this.player.y, c.x, c.y) < 65) {
-        c.open(this.player);
-        this.createSparks(c.x, c.y, '#00ffcc', 14);
-        this.crates.splice(i, 1);
-        sfx.playLoot();
-        break;
-      }
-    }
-  }
-
-  addKillFeed(text) {
-    const feed = document.getElementById('kill-feed');
-    if (!feed) return;
-    const item = document.createElement('div');
-    item.className = 'feed-item';
-    item.innerText = text;
-    feed.appendChild(item);
-    setTimeout(() => {
-      if (item.parentNode === feed) feed.removeChild(item);
-    }, 4000);
-  }
-
-  run() {
-    const now = performance.now();
-    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
-    this.lastTime = now;
-
-    if (this.matchActive) {
-      this.update(dt);
-    }
-    this.render();
-
-    requestAnimationFrame(() => this.run());
-  }
-
-  update(dt) {
-    this.updateZone(dt);
-
-    for (let i = this.domes.length - 1; i >= 0; i--) {
-      this.domes[i].life -= dt;
-      if (this.domes[i].life <= 0) this.domes.splice(i, 1);
-    }
-
-    for (const p of this.players) {
-      p.update(dt, this);
-    }
-
-    for (let i = this.bullets.length - 1; i >= 0; i--) {
-      const b = this.bullets[i];
-      const prevX = b.x;
-      const prevY = b.y;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.distTraveled += dist(prevX, prevY, b.x, b.y);
-
-      let absorbed = false;
-      for (const dome of this.domes) {
-        if (dome.owner !== b.owner && dist(b.x, b.y, dome.x, dome.y) < dome.radius) {
-          this.createSparks(b.x, b.y, '#00bbff', 6);
-          absorbed = true;
-          break;
-        }
-      }
-      if (absorbed) {
-        this.bullets.splice(i, 1);
-        continue;
-      }
-
-      let hitWall = false;
-      for (const w of this.walls) {
-        if (lineIntersectsRect({ x: prevX, y: prevY }, { x: b.x, y: b.y }, w)) {
-          this.createSparks(b.x, b.y, b.color, 4);
-          hitWall = true;
-          break;
-        }
-      }
-      if (hitWall || b.distTraveled >= b.maxRange) {
-        this.bullets.splice(i, 1);
-        continue;
-      }
-
-      let hitPlayer = false;
-      for (const target of this.players) {
-        if (!target.alive || target === b.owner) continue;
-        if (dist(b.x, b.y, target.x, target.y) < target.radius + b.size) {
-          target.takeDamage(b.damage, b.owner, false);
-          this.createSparks(b.x, b.y, target.shield > 0 ? '#00bbff' : '#ff2255', 6);
-          if (b.owner === this.player) {
-            this.damageDealt += Math.round(b.damage);
-            if (target.shield > 0) sfx.playShieldHit();
-            else sfx.playHit();
-          }
-          hitPlayer = true;
-          break;
-        }
-      }
-      if (hitPlayer) {
-        this.bullets.splice(i, 1);
+      // فحص الفوز
+      if (aliveBots === 0 && player.alive) {
+        endMatch(true, 1);
       }
     }
 
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const part = this.particles[i];
-      part.x += part.vx * dt;
-      part.y += part.vy * dt;
-      part.life -= dt;
-      if (part.life <= 0) this.particles.splice(i, 1);
-    }
-
-    if (this.player && this.player.alive) {
-      this.camera.x += (this.player.x - this.camera.x) * 0.12;
-      this.camera.y += (this.player.y - this.camera.y) * 0.12;
-    }
-    if (this.camera.shake > 0) {
-      this.camera.shake = Math.max(0, this.camera.shake - dt * 25);
-    }
-
-    this.updateHUD();
-
-    const aliveCount = this.players.filter(p => p.alive).length;
-    if (this.matchActive) {
-      if (this.player && !this.player.alive) {
-        this.triggerEndGame(false, aliveCount + 1);
-      } else if (aliveCount === 1 && this.player && this.player.alive) {
-        this.triggerEndGame(true, 1);
-      }
-    }
-
-    if (this.player && this.player.alive) {
-      let canLoot = false;
-      for (const c of this.crates) {
-        if (dist(this.player.x, this.player.y, c.x, c.y) < 65) {
-          canLoot = true;
-          break;
-        }
-      }
-      const prompt = document.getElementById('interact-prompt');
-      if (prompt) prompt.style.display = canLoot ? 'block' : 'none';
-    }
+    renderer.render(scene, camera);
   }
 
-  updateHUD() {
-    if (!this.player) return;
-    const aliveCount = this.players.filter(p => p.alive).length;
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    updateTouchVisibility();
+  });
 
-    const setText = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.innerText = val;
-    };
-    const setWidth = (id, pct) => {
-      const el = document.getElementById(id);
-      if (el) el.style.width = `${clamp(pct, 0, 100)}%`;
-    };
-
-    setText('hud-alive', aliveCount);
-    setText('hud-kills', this.kills);
-    setText(
-      'hud-zone',
-      this.zone.state === 'WAIT'
-        ? `SAFE (${Math.ceil(this.zone.timer)}s)`
-        : `COLLAPSE (${Math.ceil(this.zone.timer)}s)`
-    );
-
-    setText('hp-text', `${Math.ceil(this.player.hp)}/${this.player.maxHp}`);
-    setWidth('hp-bar', (this.player.hp / this.player.maxHp) * 100);
-
-    setText('shield-text', `${Math.ceil(this.player.shield)}/${this.player.maxShield}`);
-    setWidth('shield-bar', (this.player.shield / this.player.maxShield) * 100);
-
-    setText('heat-text', `${Math.floor(this.player.heat)}%`);
-    setWidth('heat-bar', this.player.heat);
-
-    setText('hud-weapon', this.player.weapon.name);
-    setText(
-      'hud-ammo',
-      this.player.reloading
-        ? `RELOAD ${this.player.reloadTimer.toFixed(1)}s`
-        : `${this.player.ammo} / ${this.player.weapon.magSize}`
-    );
-
-    setText(
-      'hud-gadget',
-      this.player.gadgetCooldown > 0
-        ? `GADGET: ${this.player.gadgetCooldown.toFixed(1)}s`
-        : 'GADGET [R-CLICK / DASH]: READY'
-    );
-  }
-
-  triggerEndGame(isVictory, finalRank) {
-    this.matchActive = false;
-    StatsManager.recordGame(finalRank, this.kills);
-
-    const modal = document.getElementById('modal-gameover');
-    const title = document.getElementById('end-title');
-    const desc = document.getElementById('end-desc');
-    if (title) {
-      title.innerText = isVictory ? 'CHAMPION OF THE CIRCUIT' : 'CIRCUIT ELIMINATION';
-      title.style.color = isVictory ? '#ffaa00' : '#ff3366';
-    }
-    if (desc) {
-      desc.innerText = isVictory
-        ? 'Dominant performance. You stood as the supreme survivor.'
-        : 'Your frequency vanished into the eternal dunes.';
-    }
-
-    const setText = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.innerText = val;
-    };
-    setText('end-rank', '#' + finalRank);
-    setText('end-kills', this.kills);
-    setText('end-damage', this.damageDealt);
-
-    const duration = Math.floor((performance.now() - this.matchStartTime) / 1000);
-    const mins = String(Math.floor(duration / 60)).padStart(2, '0');
-    const secs = String(duration % 60).padStart(2, '0');
-    setText('end-time', `${mins}:${secs}`);
-
-    if (modal) modal.style.display = 'flex';
-  }
-
-  render() {
-    this.ctx.fillStyle = '#0a0812';
-    this.ctx.fillRect(0, 0, this.width, this.height);
-
-    this.ctx.save();
-    const shakeX = (Math.random() - 0.5) * this.camera.shake * 2;
-    const shakeY = (Math.random() - 0.5) * this.camera.shake * 2;
-    this.ctx.translate(
-      this.width / 2 - this.camera.x + shakeX,
-      this.height / 2 - this.camera.y + shakeY
-    );
-
-    this.drawTerrain();
-    this.drawStorm();
-    for (const c of this.crates) c.draw(this.ctx);
-    for (const d of this.domes) d.draw(this.ctx);
-    this.drawWalls();
-    for (const p of this.players) p.draw(this.ctx);
-
-    for (const b of this.bullets) {
-      this.ctx.save();
-      this.ctx.strokeStyle = b.color;
-      this.ctx.lineWidth = b.size;
-      this.ctx.lineCap = 'round';
-      this.ctx.shadowBlur = 8;
-      this.ctx.shadowColor = b.color;
-      this.ctx.beginPath();
-      this.ctx.moveTo(b.x - b.vx * 0.025, b.y - b.vy * 0.025);
-      this.ctx.lineTo(b.x, b.y);
-      this.ctx.stroke();
-      this.ctx.restore();
-    }
-
-    for (const part of this.particles) {
-      this.ctx.fillStyle = part.color;
-      this.ctx.globalAlpha = clamp(part.life / part.maxLife, 0, 1);
-      this.ctx.beginPath();
-      this.ctx.arc(part.x, part.y, part.size, 0, Math.PI * 2);
-      this.ctx.fill();
-    }
-    this.ctx.globalAlpha = 1.0;
-    this.ctx.restore();
-
-    this.drawMinimap();
-  }
-
-  drawTerrain() {
-    const startX = Math.floor((this.camera.x - this.width / 2) / CONFIG.GRID_SIZE) * CONFIG.GRID_SIZE;
-    const startY = Math.floor((this.camera.y - this.height / 2) / CONFIG.GRID_SIZE) * CONFIG.GRID_SIZE;
-    const endX = startX + this.width + CONFIG.GRID_SIZE * 2;
-    const endY = startY + this.height + CONFIG.GRID_SIZE * 2;
-
-    this.ctx.strokeStyle = 'rgba(255, 170, 0, 0.035)';
-    this.ctx.lineWidth = 1;
-    this.ctx.beginPath();
-    for (let x = startX; x <= endX; x += CONFIG.GRID_SIZE) {
-      if (x < 0 || x > CONFIG.MAP_SIZE) continue;
-      this.ctx.moveTo(x, Math.max(0, startY));
-      this.ctx.lineTo(x, Math.min(CONFIG.MAP_SIZE, endY));
-    }
-    for (let y = startY; y <= endY; y += CONFIG.GRID_SIZE) {
-      if (y < 0 || y > CONFIG.MAP_SIZE) continue;
-      this.ctx.moveTo(Math.max(0, startX), y);
-      this.ctx.lineTo(Math.min(CONFIG.MAP_SIZE, endX), y);
-    }
-    this.ctx.stroke();
-
-    this.ctx.strokeStyle = '#ff336644';
-    this.ctx.lineWidth = 4;
-    this.ctx.strokeRect(0, 0, CONFIG.MAP_SIZE, CONFIG.MAP_SIZE);
-  }
-
-  drawWalls() {
-    for (const w of this.walls) {
-      this.ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-      this.ctx.fillRect(w.x + 8, w.y + 12, w.w, w.h);
-      this.ctx.fillStyle = w.color || '#201b2d';
-      this.ctx.fillRect(w.x, w.y, w.w, w.h);
-      this.ctx.strokeStyle = '#ffaa0022';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.strokeRect(w.x, w.y, w.w, w.h);
-    }
-  }
-
-  drawStorm() {
-    this.ctx.save();
-    this.ctx.lineWidth = 4;
-    this.ctx.strokeStyle = '#ff0055';
-    this.ctx.shadowBlur = 18;
-    this.ctx.shadowColor = '#ff0055';
-    this.ctx.beginPath();
-    this.ctx.arc(this.zone.currentX, this.zone.currentY, Math.max(0, this.zone.currentR), 0, Math.PI * 2);
-    this.ctx.stroke();
-
-    this.ctx.fillStyle = 'rgba(255, 0, 85, 0.08)';
-    this.ctx.beginPath();
-    this.ctx.rect(-500, -500, CONFIG.MAP_SIZE + 1000, CONFIG.MAP_SIZE + 1000);
-    this.ctx.arc(this.zone.currentX, this.zone.currentY, Math.max(0, this.zone.currentR), 0, Math.PI * 2, true);
-    this.ctx.fill();
-
-    if (this.zone.state === 'WAIT' && this.zone.stageIndex < CONFIG.ZONE_STAGES.length) {
-      this.ctx.setLineDash([8, 8]);
-      this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-      this.ctx.lineWidth = 1.5;
-      this.ctx.beginPath();
-      this.ctx.arc(this.zone.targetX, this.zone.targetY, this.zone.targetR, 0, Math.PI * 2);
-      this.ctx.stroke();
-      this.ctx.setLineDash([]);
-    }
-    this.ctx.restore();
-  }
-
-  drawMinimap() {
-    const ctx = this.mmCtx;
-    const w = this.minimapCanvas.width;
-    const h = this.minimapCanvas.height;
-    const scale = w / CONFIG.MAP_SIZE;
-
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#110e1c';
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.strokeStyle = '#ff0055';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(this.zone.currentX * scale, this.zone.currentY * scale, this.zone.currentR * scale, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#ffffff55';
-    ctx.beginPath();
-    ctx.arc(this.zone.targetX * scale, this.zone.targetY * scale, this.zone.targetR * scale, 0, Math.PI * 2);
-    ctx.stroke();
-
-    for (const p of this.players) {
-      if (!p.alive) continue;
-      if (p === this.player) {
-        ctx.fillStyle = '#00ffcc';
-        ctx.beginPath();
-        ctx.arc(p.x * scale, p.y * scale, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.fillStyle = '#ff225588';
-        ctx.fillRect(p.x * scale - 1, p.y * scale - 1, 2.5, 2.5);
-      }
-    }
-  }
-}
-
-window.game = new GameEngine();
-window.game.run();
+  // تهيئة أولية للخلفية الحية
+  buildWorld();
+  animate();
+})();
 </script>
 </body>
 </html>
-
+```
